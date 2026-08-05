@@ -10,8 +10,10 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const params = 'temperature_2m_max,temperature_2m_min,precipitation_sum,windspeed_10m_max,weathercode'
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&daily=${params}&timezone=auto&forecast_days=10`
+    const currentParams = 'temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,precipitation'
+    const hourlyParams = 'temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,weather_code'
+    const dailyParams = 'temperature_2m_max,temperature_2m_min,precipitation_sum,windspeed_10m_max,weathercode,relative_humidity_2m_mean,sunrise,sunset'
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=${currentParams}&hourly=${hourlyParams}&daily=${dailyParams}&timezone=auto&forecast_days=10`
 
     const response = await fetch(url)
     const data = await response.json()
