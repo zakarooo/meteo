@@ -14,7 +14,14 @@ import {
   YAxis,
 } from "recharts"
 
-import { ChartPoint, Granularity, getWeatherIcon, tempColor } from "@/lib/weather"
+import {
+  ChartPoint,
+  Granularity,
+  getWeatherIcon,
+  linearRegression,
+  movingAverage,
+  tempColor,
+} from "@/lib/weather"
 
 export interface ChartParams {
   temp: boolean
@@ -27,6 +34,8 @@ interface WeatherChartProps {
   points: ChartPoint[]
   granularity: Granularity
   params: ChartParams
+  showTrend?: boolean
+  showMA?: boolean
 }
 
 function rainColor(r: number | null): string {
@@ -143,7 +152,7 @@ function ThermalDot(props: any) {
   )
 }
 
-export function WeatherChart({ points, granularity, params }: WeatherChartProps) {
+export function WeatherChart({ points, granularity, params, showTrend = true, showMA = true }: WeatherChartProps) {
   const firstForecast = points.find((p) => p.isForecast)
   const showDots = points.length <= 40
   const tickInterval = granularity === "hourly" ? 5 : Math.ceil(points.length / 12)
@@ -151,10 +160,24 @@ export function WeatherChart({ points, granularity, params }: WeatherChartProps)
   const bandSpanKey = (d: ChartPoint) =>
     d.bandLow != null && d.bandHigh != null ? d.bandHigh - d.bandLow : 0
 
+  const enriched = (() => {
+    const temps = points.map((p) => p.temp)
+    const validIdx = temps
+      .map((t, i) => (t != null && !Number.isNaN(t) ? i : -1))
+      .filter((i) => i >= 0)
+    const reg = linearRegression(validIdx.map((i) => temps[i] as number))
+    const trend = new Array<number | null>(points.length).fill(null)
+    validIdx.forEach((origIdx, rank) => {
+      trend[origIdx] = reg.intercept + reg.slope * rank
+    })
+    const ma = movingAverage(temps, granularity === "hourly" ? 6 : 7)
+    return points.map((p, i) => ({ ...p, trend: trend[i], movingAvg: ma[i] }))
+  })()
+
   return (
     <div className="h-72 w-full lg:h-80">
       <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart data={points} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+        <ComposedChart data={enriched} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
           <defs>
             <linearGradient id="tempGrad" x1="0" y1="0" x2="1" y2="0">
               <stop offset="0%" stopColor="#38bdf8" />
@@ -286,6 +309,34 @@ export function WeatherChart({ points, granularity, params }: WeatherChartProps)
               dot={showDots ? ThermalDot : false}
               activeDot={{ r: 5, fill: "#6366f1", stroke: "var(--card)", strokeWidth: 2 }}
               isAnimationActive
+            />
+          )}
+
+          {params.temp && showTrend && (
+            <Line
+              yAxisId="temp"
+              type="monotone"
+              dataKey="trend"
+              stroke="var(--chart-5)"
+              strokeWidth={1.5}
+              strokeDasharray="8 4"
+              connectNulls
+              dot={false}
+              activeDot={false}
+            />
+          )}
+
+          {params.temp && showMA && (
+            <Line
+              yAxisId="temp"
+              type="monotone"
+              dataKey="movingAvg"
+              stroke="var(--chart-3)"
+              strokeWidth={1.5}
+              strokeDasharray="2 4"
+              connectNulls
+              dot={false}
+              activeDot={{ r: 3, fill: "var(--chart-3)", stroke: "var(--card)", strokeWidth: 2 }}
             />
           )}
 

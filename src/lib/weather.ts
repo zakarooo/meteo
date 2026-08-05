@@ -51,6 +51,8 @@ export interface ForecastData {
 export interface WeatherData {
   city: string
   country: string
+  latitude: number
+  longitude: number
   historical: HistoricalData | null
   forecast: ForecastData | null
 }
@@ -70,6 +72,8 @@ export interface ChartPoint {
   isForecast: boolean
   forecastIndex: number
   weathercode: number | null
+  trend: number | null
+  movingAvg: number | null
 }
 
 export type Granularity = 'hourly' | 'daily'
@@ -152,6 +156,40 @@ export function getWeatherIcon(code: number | null | undefined): string {
   return '🌤️'
 }
 
+export interface TrendResult {
+  slope: number
+  intercept: number
+}
+
+/** Régression linéaire par moindres carrés sur des valeurs indexées dans le temps */
+export function linearRegression(values: number[]): TrendResult {
+  const clean: number[] = []
+  for (let i = 0; i < values.length; i++) {
+    if (typeof values[i] === "number" && !Number.isNaN(values[i])) clean.push(values[i])
+  }
+  const n = clean.length
+  if (n < 2) return { slope: 0, intercept: clean[0] ?? 0 }
+  const xMean = (n - 1) / 2
+  const yMean = mean(clean)
+  let num = 0
+  let den = 0
+  for (let i = 0; i < n; i++) {
+    num += (i - xMean) * (clean[i] - yMean)
+    den += Math.pow(i - xMean, 2)
+  }
+  const slope = den === 0 ? 0 : num / den
+  return { slope, intercept: yMean - slope * xMean }
+}
+
+/** Moyenne mobile simple (fenêtre glissante), valeurs null sur les bornes */
+export function movingAverage(values: (number | null)[], window: number): (number | null)[] {
+  return values.map((_, i) => {
+    const start = Math.max(0, i - window + 1)
+    const slice = values.slice(start, i + 1).filter((v): v is number => typeof v === "number" && !Number.isNaN(v))
+    return slice.length ? mean(slice) : null
+  })
+}
+
 export interface ConfidenceResult {
   score: number
   label: string
@@ -222,6 +260,8 @@ export function buildHourlyPoints(weatherData: WeatherData): ChartPoint[] {
       humidity: data.humidity,
       isForecast,
       forecastIndex,
+      trend: null,
+      movingAvg: null,
       weathercode: data.weathercode,
     })
   }
@@ -287,6 +327,8 @@ export function buildDailyPoints(weatherData: WeatherData): ChartPoint[] {
         humidity: hist.relative_humidity_2m_mean?.[i] ?? null,
         isForecast: false,
         forecastIndex: 0,
+        trend: null,
+        movingAvg: null,
         weathercode: hist.weathercode?.[i] ?? null,
       })
     }
@@ -315,6 +357,8 @@ export function buildDailyPoints(weatherData: WeatherData): ChartPoint[] {
         humidity: fore.relative_humidity_2m_mean?.[i] ?? null,
         isForecast: true,
         forecastIndex: i,
+        trend: null,
+        movingAvg: null,
         weathercode: fore.weathercode?.[i] ?? null,
       })
     }
@@ -405,12 +449,16 @@ export function kpiStats(weatherData: WeatherData | null) {
 
   const cleanRain = d.precipitation_sum.filter((v) => typeof v === "number" && !Number.isNaN(v))
   const cleanWind = d.wind_speed_10m_max.filter((v) => typeof v === "number" && !Number.isNaN(v))
+  const cleanTemp = d.temperature_2m_mean.filter((v) => typeof v === "number" && !Number.isNaN(v))
+  const trend = linearRegression(cleanTemp)
 
   return {
     avgTemp: mean(d.temperature_2m_mean),
     avgHumidity: d.relative_humidity_2m_mean?.length ? mean(d.relative_humidity_2m_mean) : null,
     totalRain: cleanRain.length ? cleanRain.reduce((a, b) => a + b, 0) : 0,
     maxWind: cleanWind.length ? Math.max(...cleanWind) : 0,
+    trendSlope: trend.slope,
+    trendDelta: cleanTemp.length >= 2 ? trend.slope * (cleanTemp.length - 1) : 0,
     periodStart: d.time[0],
     periodEnd: d.time[n - 1],
   }

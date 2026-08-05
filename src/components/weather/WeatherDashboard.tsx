@@ -1,19 +1,25 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
+import dynamic from "next/dynamic"
 import {
   Activity,
   BarChart3,
   CalendarDays,
   Check,
+  Clock,
   CloudRain,
   Download,
   Droplets,
   Flame,
+  History,
   Loader2,
   MapPin,
   RefreshCw,
+  Search,
+  Star,
   Thermometer,
+  Trash2,
   TrendingUp,
   Wind,
 } from "lucide-react"
@@ -32,6 +38,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { WeatherChart, ChartParams } from "@/components/weather/WeatherChart"
 import { generateReportHtml } from "@/lib/report"
@@ -49,6 +56,22 @@ import {
   sliceHourlyPoints,
   TimeRange,
 } from "@/lib/weather"
+
+const LocationMap = dynamic(
+  () => import("@/components/weather/LocationMap").then((m) => m.LocationMap),
+  { ssr: false }
+)
+
+interface SavedSearch {
+  city: string
+  startDate: string
+  endDate: string
+  params: ChartParams
+  favorite: boolean
+}
+
+const STORAGE_KEY = "meteo:saved"
+const MAX_SAVED = 8
 
 const RANGE_OPTIONS: { value: TimeRange; label: string }[] = [
   { value: "24h", label: "24h" },
@@ -242,6 +265,22 @@ export default function WeatherDashboard() {
     wind: true,
     humidity: true,
   })
+  const [showTrend, setShowTrend] = useState(true)
+  const [showMA, setShowMA] = useState(true)
+  const [saved, setSaved] = useState<SavedSearch[]>([])
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY)
+      if (raw) setSaved(JSON.parse(raw))
+    } catch {}
+  }, [])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(saved))
+    } catch {}
+  }, [saved])
 
   const kpis = useMemo(() => kpiStats(weatherData), [weatherData])
   const confidence = useMemo(() => computeConfidence(weatherData?.historical ?? null), [weatherData])
@@ -264,8 +303,67 @@ export default function WeatherDashboard() {
 
   const current = weatherData?.forecast?.current
 
-  const handleAnalyze = async () => {
-    if (!city || !startDate || !endDate) {
+  const hourlyRows = useMemo(() => {
+    const h = weatherData?.forecast?.hourly
+    if (!h) return []
+    const rows: { time: string; dateKey: string; icon: string; label: string; temp: number | null; rain: number | null; wind: number | null; humidity: number | null }[] = []
+    for (let i = 0; i < Math.min(48, h.time.length); i++) {
+      const d = new Date(h.time[i])
+      rows.push({
+        time: h.time[i],
+        dateKey: d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }),
+        icon: getWeatherIcon(h.weather_code?.[i]),
+        label: getWeatherLabel(h.weather_code?.[i]),
+        temp: h.temperature_2m[i],
+        rain: h.precipitation[i],
+        wind: h.wind_speed_10m[i],
+        humidity: h.relative_humidity_2m[i],
+      })
+    }
+    return rows
+  }, [weatherData])
+
+  const addSaved = (entry: SavedSearch) => {
+    setSaved((prev) => {
+      const exists = prev.some(
+        (s) => s.city === entry.city && s.startDate === entry.startDate && s.endDate === entry.endDate
+      )
+      const next = exists
+        ? prev.map((s) =>
+            s.city === entry.city && s.startDate === entry.startDate && s.endDate === entry.endDate
+              ? { ...s, params: entry.params }
+              : s
+          )
+        : [{ ...entry }, ...prev]
+      return next.slice(0, MAX_SAVED)
+    })
+  }
+
+  const toggleFavorite = (entry: SavedSearch) => {
+    setSaved((prev) =>
+      prev.map((s) =>
+        s.city === entry.city && s.startDate === entry.startDate && s.endDate === entry.endDate
+          ? { ...s, favorite: !s.favorite }
+          : s
+      )
+    )
+  }
+
+  const removeSaved = (entry: SavedSearch) => {
+    setSaved((prev) =>
+      prev.filter(
+        (s) => !(s.city === entry.city && s.startDate === entry.startDate && s.endDate === entry.endDate)
+      )
+    )
+  }
+
+  const runAnalysis = async (opts?: { city?: string; startDate?: string; endDate?: string; params?: ChartParams }) => {
+    const c = opts?.city ?? city
+    const s = opts?.startDate ?? startDate
+    const e = opts?.endDate ?? endDate
+    const p = opts?.params ?? parameters
+
+    if (!c || !s || !e) {
       alert("Veuillez remplir tous les champs.")
       return
     }
@@ -274,7 +372,7 @@ export default function WeatherDashboard() {
     setLoadingText("Géolocalisation...")
 
     try {
-      const geoRes = await fetch(`/api/weather/geocoding?name=${encodeURIComponent(city)}`)
+      const geoRes = await fetch(`/api/weather/geocoding?name=${encodeURIComponent(c)}`)
       const geoData = await geoRes.json()
 
       if (geoData.error) throw new Error(geoData.error)
@@ -283,7 +381,7 @@ export default function WeatherDashboard() {
       setLoadingText("Analyse de l'historique...")
 
       const histRes = await fetch(
-        `/api/weather/historical?latitude=${location.latitude}&longitude=${location.longitude}&start_date=${startDate}&end_date=${endDate}`
+        `/api/weather/historical?latitude=${location.latitude}&longitude=${location.longitude}&start_date=${s}&end_date=${e}`
       )
       const historical = await histRes.json()
 
@@ -297,9 +395,12 @@ export default function WeatherDashboard() {
       setWeatherData({
         city: location.name,
         country: location.country_code,
+        latitude: location.latitude,
+        longitude: location.longitude,
         historical,
         forecast,
       })
+      addSaved({ city: c, startDate: s, endDate: e, params: p, favorite: false })
     } catch (error: any) {
       console.error(error)
       alert("Erreur: " + error.message)
@@ -436,7 +537,7 @@ export default function WeatherDashboard() {
           </div>
 
           <Button
-            onClick={handleAnalyze}
+            onClick={() => runAnalysis()}
             disabled={loading}
             className="mt-1 h-11 w-full rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 text-sm font-semibold shadow-lg shadow-blue-600/25 transition-all hover:from-blue-700 hover:to-cyan-600 hover:shadow-blue-600/40"
           >
@@ -452,6 +553,51 @@ export default function WeatherDashboard() {
               </>
             )}
           </Button>
+
+          {saved.length > 0 && (
+            <div>
+              <Label className="mb-2 block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                <span className="flex items-center gap-1.5"><History className="size-3" /> Historique & Favoris</span>
+              </Label>
+              <ul className="space-y-1.5">
+                {saved.map((s, i) => (
+                  <li
+                    key={`${s.city}-${s.startDate}-${s.endDate}`}
+                    className="group flex items-center gap-1.5 rounded-xl border border-border/60 bg-card/40 px-2.5 py-1.5"
+                  >
+                    <button
+                      onClick={() => runAnalysis(s)}
+                      className="flex min-w-0 flex-1 items-center gap-2 text-left text-xs"
+                    >
+                      <Star
+                        className={`size-3.5 shrink-0 ${s.favorite ? "fill-amber-400 text-amber-400" : "text-muted-foreground/40"}`}
+                      />
+                      <span className="min-w-0">
+                        <span className="block truncate font-semibold text-foreground">{s.city}</span>
+                        <span className="block truncate text-[10px] text-muted-foreground">
+                          {s.startDate} → {s.endDate}
+                        </span>
+                      </span>
+                    </button>
+                    <button
+                      onClick={() => toggleFavorite(s)}
+                      title={s.favorite ? "Retirer des favoris" : "Ajouter aux favoris"}
+                      className="rounded-md p-1 text-muted-foreground/50 opacity-0 transition-opacity hover:bg-foreground/5 hover:text-amber-500 group-hover:opacity-100"
+                    >
+                      <Star className="size-3.5" />
+                    </button>
+                    <button
+                      onClick={() => removeSaved(s)}
+                      title="Supprimer"
+                      className="rounded-md p-1 text-muted-foreground/50 opacity-0 transition-opacity hover:bg-foreground/5 hover:text-red-500 group-hover:opacity-100"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           <p className="text-center text-[10px] text-muted-foreground/70">
             Données : Open-Meteo (NOAA · ECMWF · DWD) — gratuit, sans clé API
@@ -576,7 +722,7 @@ export default function WeatherDashboard() {
                     label="Température moyenne"
                     value={kpis.avgTemp.toFixed(1)}
                     unit="°C"
-                    caption={`σ = ${confidence.std.toFixed(2)}°C · sur ${weatherData.historical?.daily.time.length ?? 0} jours`}
+                    caption={`σ = ${confidence.std.toFixed(2)}°C · tendance ${kpis.trendDelta >= 0 ? "+" : ""}${kpis.trendDelta.toFixed(2)}°C sur la période`}
                     gradient="from-orange-500 to-red-500"
                     accent="bg-gradient-to-br from-orange-500 to-red-500"
                     active
@@ -632,11 +778,43 @@ export default function WeatherDashboard() {
                       Courbe thermique avec fan chart d'incertitude · histogramme de précipitations
                     </p>
                   </div>
-                  <RangeTabs
-                    value={range}
-                    onChange={setRange}
-                    hourlyAvailable={hourlyAvailable}
-                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    {parameters.temp && (
+                      <>
+                        <Button
+                          variant={showTrend ? "default" : "outline"}
+                          size="sm"
+                          onClick={() => setShowTrend((v) => !v)}
+                          className={`h-7 gap-1.5 rounded-full px-3 text-[11px] font-semibold ${
+                            showTrend
+                              ? "bg-violet-600 text-white shadow-sm hover:bg-violet-700"
+                              : "text-muted-foreground"
+                          }`}
+                        >
+                          <span className="h-0.5 w-4 rounded border-t-2 border-dashed" />
+                          Tendance
+                        </Button>
+                        <Button
+                          variant={showMA ? "default" : "outline"}
+                          size="sm"
+                          onClick={() => setShowMA((v) => !v)}
+                          className={`h-7 gap-1.5 rounded-full px-3 text-[11px] font-semibold ${
+                            showMA
+                              ? "bg-emerald-600 text-white shadow-sm hover:bg-emerald-700"
+                              : "text-muted-foreground"
+                          }`}
+                        >
+                          <span className="h-0.5 w-4 rounded border-t-2 border-dotted" />
+                          Moyenne mobile
+                        </Button>
+                      </>
+                    )}
+                    <RangeTabs
+                      value={range}
+                      onChange={setRange}
+                      hourlyAvailable={hourlyAvailable}
+                    />
+                  </div>
                 </div>
 
                 {/* Légende */}
@@ -651,6 +829,18 @@ export default function WeatherDashboard() {
                     <span className="flex items-center gap-1.5">
                       <span className="size-3 rounded-sm bg-indigo-400/40" />
                       Intervalle de confiance (fan)
+                    </span>
+                  )}
+                  {parameters.temp && showTrend && (
+                    <span className="flex items-center gap-1.5">
+                      <span className="h-0.5 w-5 rounded border-t-2 border-dashed border-violet-500" />
+                      Tendance (régression linéaire)
+                    </span>
+                  )}
+                  {parameters.temp && showMA && (
+                    <span className="flex items-center gap-1.5">
+                      <span className="h-0.5 w-5 rounded border-t-2 border-dotted border-emerald-500" />
+                      Moyenne mobile
                     </span>
                   )}
                   {parameters.rain && (
@@ -677,6 +867,8 @@ export default function WeatherDashboard() {
                   points={chartPoints}
                   granularity={granularity}
                   params={parameters}
+                  showTrend={showTrend}
+                  showMA={showMA}
                 />
               </Card>
 
@@ -783,57 +975,130 @@ export default function WeatherDashboard() {
                 </div>
               </Card>
 
-              {/* Table */}
+              {/* Carte interactive */}
+              {weatherData.latitude != null && weatherData.longitude != null && (
+                <Card className="glass-card overflow-hidden rounded-3xl">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-6 py-4">
+                    <div className="flex items-center gap-2 text-sm font-bold text-foreground">
+                      <MapPin className="size-4 text-blue-600" />
+                      Localisation : {weatherData.city}
+                    </div>
+                    <Badge variant="outline" className="rounded-full">
+                      {weatherData.latitude.toFixed(3)}° N · {weatherData.longitude.toFixed(3)}° E
+                    </Badge>
+                  </div>
+                  <div className="p-5">
+                    <LocationMap
+                      latitude={weatherData.latitude}
+                      longitude={weatherData.longitude}
+                      city={weatherData.city}
+                    />
+                  </div>
+                </Card>
+              )}
+
+              {/* Prévisions détaillées : horaires + journalières */}
               <Card className="glass-card overflow-hidden rounded-3xl">
-                <div className="flex items-center justify-between border-b border-border/70 px-6 py-4">
-                  <div className="text-sm font-bold text-foreground">Prévisions détaillées sur 10 jours</div>
-                  <Badge variant="secondary" className="rounded-full">Open-Meteo · daily</Badge>
-                </div>
-                <div className="max-h-[26rem] overflow-y-auto">
-                  <Table>
-                    <TableHeader>
-                      <TableRow className="border-border/50 hover:bg-transparent">
-                        <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Date</TableHead>
-                        <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Condition</TableHead>
-                        <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Max / Min</TableHead>
-                        <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Pluie (mm)</TableHead>
-                        <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Vent max</TableHead>
-                        <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Humidité</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {weatherData.forecast?.daily.time.map((date, i) => (
-                        <TableRow key={i} className="border-border/40">
-                          <TableCell className="text-sm text-foreground">
-                            {new Date(date).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}
-                          </TableCell>
-                          <TableCell className="text-sm text-muted-foreground">
-                            {getWeatherIcon(weatherData.forecast!.daily.weathercode[i])}{" "}
-                            {getWeatherLabel(weatherData.forecast!.daily.weathercode[i])}
-                          </TableCell>
-                          <TableCell className="text-sm">
-                            <span className="font-mono font-semibold text-red-500">
-                              {weatherData.forecast!.daily.temperature_2m_max[i]}°
-                            </span>
-                            {" / "}
-                            <span className="font-mono font-semibold text-blue-500">
-                              {weatherData.forecast!.daily.temperature_2m_min[i]}°
-                            </span>
-                          </TableCell>
-                          <TableCell className="font-mono text-sm text-foreground">
-                            {weatherData.forecast!.daily.precipitation_sum[i]} mm
-                          </TableCell>
-                          <TableCell className="font-mono text-sm text-foreground">
-                            {weatherData.forecast!.daily.windspeed_10m_max[i]} km/h
-                          </TableCell>
-                          <TableCell className="font-mono text-sm text-foreground">
-                            {weatherData.forecast!.daily.relative_humidity_2m_mean?.[i] ?? "—"}%
-                          </TableCell>
+                <Tabs defaultValue="hourly">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-6 py-4">
+                    <div className="flex items-center gap-2 text-sm font-bold text-foreground">
+                      <Clock className="size-4 text-blue-600" />
+                      Prévisions détaillées
+                    </div>
+                    <TabsList className="rounded-full">
+                      <TabsTrigger value="hourly" className="rounded-full">Horaires · 48h</TabsTrigger>
+                      <TabsTrigger value="daily" className="rounded-full">Journalières · 10j</TabsTrigger>
+                    </TabsList>
+                  </div>
+
+                  <TabsContent value="hourly" className="m-0 max-h-[26rem] overflow-y-auto">
+                    <Table>
+                      <TableHeader>
+                        <TableRow className="border-border/50 hover:bg-transparent">
+                          <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Heure</TableHead>
+                          <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Condition</TableHead>
+                          <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Temp</TableHead>
+                          <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Pluie (mm)</TableHead>
+                          <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Vent</TableHead>
+                          <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Humidité</TableHead>
                         </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
+                      </TableHeader>
+                      <TableBody>
+                        {hourlyRows.map((row) => (
+                          <TableRow key={row.time} className="border-border/40">
+                            <TableCell>
+                              <div className="text-sm font-semibold text-foreground">
+                                {new Date(row.time).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}
+                              </div>
+                              <div className="text-[10px] capitalize text-muted-foreground">{row.dateKey}</div>
+                            </TableCell>
+                            <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
+                              {row.icon} {row.label}
+                            </TableCell>
+                            <TableCell className="font-mono text-sm font-semibold text-foreground">
+                              {row.temp != null ? `${row.temp.toFixed(1)}°C` : "—"}
+                            </TableCell>
+                            <TableCell className="font-mono text-sm text-foreground">
+                              {row.rain != null ? `${row.rain.toFixed(1)} mm` : "—"}
+                            </TableCell>
+                            <TableCell className="font-mono text-sm text-foreground">
+                              {row.wind != null ? `${row.wind.toFixed(0)} km/h` : "—"}
+                            </TableCell>
+                            <TableCell className="font-mono text-sm text-foreground">
+                              {row.humidity != null ? `${row.humidity.toFixed(0)}%` : "—"}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </TabsContent>
+
+                  <TabsContent value="daily" className="m-0 max-h-[26rem] overflow-y-auto">
+                    <Table>
+                      <TableHeader>
+                        <TableRow className="border-border/50 hover:bg-transparent">
+                          <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Date</TableHead>
+                          <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Condition</TableHead>
+                          <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Max / Min</TableHead>
+                          <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Pluie (mm)</TableHead>
+                          <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Vent max</TableHead>
+                          <TableHead className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Humidité</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {weatherData.forecast?.daily.time.map((date, i) => (
+                          <TableRow key={i} className="border-border/40">
+                            <TableCell className="text-sm text-foreground">
+                              {new Date(date).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}
+                            </TableCell>
+                            <TableCell className="text-sm text-muted-foreground">
+                              {getWeatherIcon(weatherData.forecast!.daily.weathercode[i])}{" "}
+                              {getWeatherLabel(weatherData.forecast!.daily.weathercode[i])}
+                            </TableCell>
+                            <TableCell className="text-sm">
+                              <span className="font-mono font-semibold text-red-500">
+                                {weatherData.forecast!.daily.temperature_2m_max[i]}°
+                              </span>
+                              {" / "}
+                              <span className="font-mono font-semibold text-blue-500">
+                                {weatherData.forecast!.daily.temperature_2m_min[i]}°
+                              </span>
+                            </TableCell>
+                            <TableCell className="font-mono text-sm text-foreground">
+                              {weatherData.forecast!.daily.precipitation_sum[i]} mm
+                            </TableCell>
+                            <TableCell className="font-mono text-sm text-foreground">
+                              {weatherData.forecast!.daily.windspeed_10m_max[i]} km/h
+                            </TableCell>
+                            <TableCell className="font-mono text-sm text-foreground">
+                              {weatherData.forecast!.daily.relative_humidity_2m_mean?.[i] ?? "—"}%
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </TabsContent>
+                </Tabs>
               </Card>
 
               {/* Download */}
