@@ -1,3 +1,5 @@
+import { formatWallDate, formatWallTime } from "@/lib/dates"
+
 export interface HistoricalData {
   daily: {
     time: string[]
@@ -26,6 +28,10 @@ export interface ForecastData {
     weather_code: number
     wind_speed_10m: number
     precipitation: number
+    pressure_msl?: number | null
+    wind_direction_10m?: number | null
+    wind_gusts_10m?: number | null
+    cloud_cover?: number | null
   }
   daily: {
     time: string[]
@@ -37,6 +43,7 @@ export interface ForecastData {
     relative_humidity_2m_mean: number[]
     sunrise: string[]
     sunset: string[]
+    uv_index_max?: Array<number | null>
   }
   hourly: {
     time: string[]
@@ -45,6 +52,10 @@ export interface ForecastData {
     precipitation: number[]
     wind_speed_10m: number[]
     weather_code: number[]
+    wind_direction_10m?: number[]
+    pressure_msl?: number[]
+    uv_index?: number[]
+    visibility?: number[]
   }
 }
 
@@ -53,6 +64,8 @@ export interface WeatherData {
   country: string
   latitude: number
   longitude: number
+  timezone?: string
+  elevation?: number
   historical: HistoricalData | null
   forecast: ForecastData | null
 }
@@ -113,13 +126,11 @@ export function tempColor(t: number): string {
 }
 
 export function formatDate(iso: string): string {
-  const d = new Date(iso)
-  return d.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' })
+  return formatWallDate(iso, { day: '2-digit', month: 'short' })
 }
 
 export function formatDateFull(iso: string): string {
-  const d = new Date(iso)
-  return d.toLocaleDateString('fr-FR', {
+  return formatWallDate(iso, {
     weekday: 'short',
     day: '2-digit',
     month: 'short',
@@ -128,32 +139,41 @@ export function formatDateFull(iso: string): string {
 }
 
 export function formatHour(iso: string): string {
-  const d = new Date(iso)
-  return d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+  return formatWallTime(iso)
 }
 
+/** Libellé WMO (codes 0–99) tel que défini par Open-Meteo. */
 export function getWeatherLabel(code: number | null | undefined): string {
   if (code == null) return 'Variable'
   if (code === 0) return 'Ciel dégagé'
-  if (code <= 3) return 'Partiellement nuageux'
-  if (code <= 48) return 'Brouillard'
-  if (code <= 67) return 'Pluie'
-  if (code <= 77) return 'Neige'
-  if (code <= 82) return 'Averses'
-  if (code <= 99) return 'Orage'
+  if (code === 1) return 'Peu nuageux'
+  if (code === 2) return 'Partiellement nuageux'
+  if (code === 3) return 'Couvert'
+  if (code === 45 || code === 48) return 'Brouillard'
+  if (code >= 51 && code <= 57) return 'Bruine'
+  if (code >= 61 && code <= 67) return 'Pluie'
+  if (code >= 71 && code <= 77) return 'Neige'
+  if (code >= 80 && code <= 82) return 'Averses'
+  if (code === 85 || code === 86) return 'Averses de neige'
+  if (code >= 95) return 'Orage'
   return 'Variable'
 }
 
-export function getWeatherIcon(code: number | null | undefined): string {
-  if (code == null) return '🌤️'
-  if (code === 0) return '☀️'
-  if (code <= 3) return '⛅'
-  if (code <= 48) return '🌫️'
-  if (code <= 67) return '🌧️'
-  if (code <= 77) return '❄️'
-  if (code <= 82) return '🌧️'
-  if (code <= 99) return '⛈️'
-  return '🌤️'
+export function median(values: number[]): number | null {
+  const clean = values
+    .filter((v) => typeof v === "number" && !Number.isNaN(v))
+    .sort((a, b) => a - b)
+  if (!clean.length) return null
+  const mid = Math.floor(clean.length / 2)
+  return clean.length % 2 === 0 ? (clean[mid - 1] + clean[mid]) / 2 : clean[mid]
+}
+
+/** Direction du vent en degrés → rose des vents à 8 secteurs (en français). */
+export function windDirectionLabel(degrees: number | null | undefined): string {
+  if (degrees == null || Number.isNaN(degrees)) return '—'
+  const sectors = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO']
+  const normalized = ((degrees % 360) + 360) % 360
+  return sectors[Math.round(normalized / 45) % 8]
 }
 
 export interface TrendResult {
@@ -181,48 +201,51 @@ export function linearRegression(values: number[]): TrendResult {
   return { slope, intercept: yMean - slope * xMean }
 }
 
-/** Moyenne mobile simple (fenêtre glissante), valeurs null sur les bornes */
+/** Moyenne mobile simple (fenêtre glissante) ; null tant que la fenêtre est incomplète */
 export function movingAverage(values: (number | null)[], window: number): (number | null)[] {
   return values.map((_, i) => {
-    const start = Math.max(0, i - window + 1)
-    const slice = values.slice(start, i + 1).filter((v): v is number => typeof v === "number" && !Number.isNaN(v))
+    if (i < window - 1) return null
+    const slice = values
+      .slice(i - window + 1, i + 1)
+      .filter((v): v is number => typeof v === "number" && !Number.isNaN(v))
     return slice.length ? mean(slice) : null
   })
 }
 
-export interface ConfidenceResult {
-  score: number
+export interface StabilityResult {
+  /** Écart-type (population) des températures moyennes journalières historiques, en °C */
+  std: number
   label: string
   color: string
-  std: number
+  /** std borné à [0, 1] pour l'affichage (jauge), sans signification probabiliste */
+  dispersion: number
 }
 
-export function computeConfidence(historical: HistoricalData | null): ConfidenceResult {
+/**
+ * Décrit la dispersion des températures historiques.
+ * ⚠️ Ce n'est PAS un indice de confiance de prévision : aucune prévision n'est évaluée ici.
+ */
+export function computeStability(historical: HistoricalData | null): StabilityResult {
   if (!historical?.daily?.temperature_2m_mean?.length) {
-    return { score: 0, label: 'Indisponible', color: '#94a3b8', std: 0 }
+    return { std: 0, label: 'Indisponible', color: '#94a3b8', dispersion: 0 }
   }
-  const v = variance(historical.daily.temperature_2m_mean)
-  const stdValue = Math.sqrt(v)
+  const stdValue = std(historical.daily.temperature_2m_mean)
 
-  let score: number
   let label: string
   let color: string
 
-  if (v < 15) {
-    score = 92
-    label = 'Très élevée'
+  if (stdValue < 4) {
+    label = 'Dispersion faible'
     color = '#10b981'
-  } else if (v < 30) {
-    score = 75
-    label = 'Élevée'
+  } else if (stdValue < 6) {
+    label = 'Dispersion modérée'
     color = '#f59e0b'
   } else {
-    score = 55
-    label = 'Modérée (Instable)'
+    label = 'Dispersion forte'
     color = '#ef4444'
   }
 
-  return { score, label, color, std: stdValue }
+  return { std: stdValue, label, color, dispersion: Math.min(stdValue / 10, 1) }
 }
 
 /**
@@ -242,19 +265,19 @@ export function buildHourlyPoints(weatherData: WeatherData): ChartPoint[] {
     wind: number | null
     weathercode: number | null
   }, isForecast: boolean, forecastIndex: number) => {
-    const d = new Date(time)
-    const label = d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })
-    const spread = stdValue * (1 + (isForecast ? 0.35 * (forecastIndex + 1) : 0))
+    const label = formatWallTime(time)
+    // Plage descriptive ±σ sur l'historique uniquement. Aucune bande n'est inventée pour les prévisions.
+    const spread = isForecast ? null : stdValue
     const temp = data.temp
     points.push({
       key: time,
       label,
-      fullLabel: d.toLocaleDateString("fr-FR", { weekday: "short", day: "2-digit", month: "short" }) + " · " + label,
+      fullLabel: formatWallDate(time, { weekday: "short", day: "2-digit", month: "short" }) + " · " + label,
       temp,
       tempMin: null,
       tempMax: null,
-      bandLow: temp != null ? temp - spread : null,
-      bandHigh: temp != null ? temp + spread : null,
+      bandLow: temp != null && spread != null ? temp - spread : null,
+      bandHigh: temp != null && spread != null ? temp + spread : null,
       rain: data.rain,
       wind: data.wind,
       humidity: data.humidity,
@@ -342,7 +365,6 @@ export function buildDailyPoints(weatherData: WeatherData): ChartPoint[] {
       const max = fore.temperature_2m_max[i] ?? null
       const min = fore.temperature_2m_min[i] ?? null
       const mid = max != null && min != null ? (max + min) / 2 : null
-      const spread = stdValue * (1 + 0.35 * (i + 1))
       points.push({
         key: date,
         label: formatDate(date),
@@ -350,8 +372,9 @@ export function buildDailyPoints(weatherData: WeatherData): ChartPoint[] {
         temp: mid,
         tempMin: min,
         tempMax: max,
-        bandLow: mid != null ? mid - spread : null,
-        bandHigh: mid != null ? mid + spread : null,
+        // Pas de bande ±σ pour les prévisions : ce serait une incertitude non calculée.
+        bandLow: null,
+        bandHigh: null,
         rain: fore.precipitation_sum[i] ?? null,
         wind: fore.windspeed_10m_max[i] ?? null,
         humidity: fore.relative_humidity_2m_mean?.[i] ?? null,
@@ -377,14 +400,29 @@ export function sliceHourlyPoints(points: ChartPoint[], range: TimeRange): Chart
   if (range !== '24h') return points
   const historical = points.filter((p) => !p.isForecast)
   const forecast = points.filter((p) => p.isForecast)
-  return [...historical.slice(-24), ...forecast.slice(0, 24)]
+  const lastHistKey = historical.length ? historical[historical.length - 1].key : ''
+  // Ne garde que les prévisions postérieures au dernier point historique (évite les doublons/chevauchements).
+  const upcoming = forecast.filter((p) => !lastHistKey || p.key > lastHistKey)
+  return [...historical.slice(-24), ...upcoming.slice(0, 24)]
 }
 
 export interface Anomaly {
   date: string
   type: 'thermal' | 'rain' | 'wind'
-  message: string
+  /** Variable concernée (libellé lisible) */
+  variable: 'Température' | 'Précipitations' | 'Vent'
+  /** Valeur observée le jour concerné */
+  observed: number
+  /** Moyenne de la période */
+  mean: number
+  /** Seuil statistique utilisé (moyenne ± k·σ) */
+  threshold: number
+  std: number
+  sigma: number
+  unit: string
   severity: 'info' | 'warn' | 'alert'
+  priority: 'faible' | 'moyenne' | 'élevée'
+  message: string
 }
 
 export function detectAnomalies(historical: HistoricalData | null): Anomaly[] {
@@ -408,14 +446,23 @@ export function detectAnomalies(historical: HistoricalData | null): Anomaly[] {
     const rain = d.precipitation_sum[i]
     const wind = d.wind_speed_10m_max[i]
 
-    if (tempStd > 0 && Math.abs(temp - tempMean) > 1.5 * tempStd) {
+    if (typeof temp === "number" && !Number.isNaN(temp) && tempStd > 0 && Math.abs(temp - tempMean) > 1.5 * tempStd) {
+      const warmer = temp > tempMean
       anomalies.push({
         date,
         type: 'thermal',
-        severity: temp > tempMean ? 'warn' : 'info',
-        message: temp > tempMean
-          ? `Pics de chaleur : ${temp.toFixed(1)}°C (moyenne ${tempMean.toFixed(1)}°C)`
-          : `Vague de froid : ${temp.toFixed(1)}°C (moyenne ${tempMean.toFixed(1)}°C)`,
+        variable: 'Température',
+        observed: temp,
+        mean: tempMean,
+        threshold: warmer ? tempMean + 1.5 * tempStd : tempMean - 1.5 * tempStd,
+        std: tempStd,
+        sigma: 1.5,
+        unit: '°C',
+        severity: warmer ? 'warn' : 'info',
+        priority: warmer ? 'moyenne' : 'faible',
+        message: warmer
+          ? `Température élevée : ${temp.toFixed(1)}°C (moyenne ${tempMean.toFixed(1)}°C)`
+          : `Température basse : ${temp.toFixed(1)}°C (moyenne ${tempMean.toFixed(1)}°C)`,
       })
     }
 
@@ -423,7 +470,15 @@ export function detectAnomalies(historical: HistoricalData | null): Anomaly[] {
       anomalies.push({
         date,
         type: 'rain',
+        variable: 'Précipitations',
+        observed: rain,
+        mean: rainMean,
+        threshold: rainMean + 1.5 * rainStd,
+        std: rainStd,
+        sigma: 1.5,
+        unit: 'mm',
         severity: 'alert',
+        priority: 'élevée',
         message: `Épisode pluvieux intense : ${rain.toFixed(1)} mm sur la journée`,
       })
     }
@@ -432,8 +487,16 @@ export function detectAnomalies(historical: HistoricalData | null): Anomaly[] {
       anomalies.push({
         date,
         type: 'wind',
+        variable: 'Vent',
+        observed: wind,
+        mean: windMean,
+        threshold: windMean + 2 * windStd,
+        std: windStd,
+        sigma: 2,
+        unit: 'km/h',
         severity: 'warn',
-        message: `Rafales marquées : ${wind.toFixed(0)} km/h`,
+        priority: 'moyenne',
+        message: `Vent soutenu : ${wind.toFixed(0)} km/h (moyenne ${windMean.toFixed(0)} km/h)`,
       })
     }
   }
@@ -464,18 +527,42 @@ export function kpiStats(weatherData: WeatherData | null) {
   }
 }
 
+/** Coefficient de détermination R² de la régression linéaire (0 = aucun pouvoir explicatif, 1 = ajustement parfait) */
+export function rSquared(values: number[], reg: TrendResult): number {
+  const clean = values.filter((v) => typeof v === "number" && !Number.isNaN(v))
+  if (clean.length < 3) return 0
+  const yMean = mean(clean)
+  let ssRes = 0
+  let ssTot = 0
+  for (let i = 0; i < clean.length; i++) {
+    const predicted = reg.intercept + reg.slope * i
+    ssRes += Math.pow(clean[i] - predicted, 2)
+    ssTot += Math.pow(clean[i] - yMean, 2)
+  }
+  return ssTot === 0 ? 0 : Math.max(0, 1 - ssRes / ssTot)
+}
+
+/**
+ * Texte d'analyse strictement descriptif : uniquement des faits mesurés sur la période historique.
+ * Aucune prévision, aucune « confiance » chiffrée, aucune méthode non implémentée.
+ */
 export function generateAnalysis(weatherData: WeatherData | null): string {
   const stats = kpiStats(weatherData)
-  if (!stats) return ''
-  const confidence = computeConfidence(weatherData?.historical ?? null)
+  const daily = weatherData?.historical?.daily
+  if (!stats || !daily || daily.time.length === 0) return ''
 
-  let analysis = `L'analyse de la période sélectionnée révèle une température moyenne stable autour de ${stats.avgTemp.toFixed(1)}°C (moyenne mobile sur ${weatherData?.historical?.daily.time.length ?? 0} jours). `
-  if (stats.totalRain > 200) {
-    analysis += `Le volume de précipitations (${stats.totalRain.toFixed(1)} mm) suggère une saison particulièrement humide pour cette fenêtre temporelle. `
-  } else {
-    analysis += `Les précipitations ont été modérées (${stats.totalRain.toFixed(1)} mm cumulés), indiquant des conditions relativement sèches. `
-  }
-  analysis += `\n\nBasé sur la stabilité des données historiques de cette région (écart-type σ = ${confidence.std.toFixed(2)}°C), notre algorithme prédit une continuité des tendances actuelles avec un degré de certitude de ${confidence.score}%.`
+  const n = daily.time.length
+  const cleanTemp = daily.temperature_2m_mean.filter((v) => typeof v === "number" && !Number.isNaN(v))
+  const trend = linearRegression(cleanTemp)
+  const r2 = rSquared(cleanTemp, trend)
+  const stability = computeStability(weatherData?.historical ?? null)
+  const rainPerDay = stats.totalRain / n
+  const direction = trend.slope > 0 ? 'à la hausse' : trend.slope < 0 ? 'à la baisse' : 'stable'
 
-  return analysis
+  return [
+    `Sur la période du ${stats.periodStart} au ${stats.periodEnd} (${n} jours), la température moyenne est de ${stats.avgTemp.toFixed(1)} °C, avec un écart-type de ${stability.std.toFixed(2)} °C.`,
+    `La tendance linéaire estimée sur la période est ${direction} (${stats.trendDelta >= 0 ? '+' : ''}${stats.trendDelta.toFixed(2)} °C sur la période, R² = ${r2.toFixed(2)}).`,
+    `Les précipitations cumulées atteignent ${stats.totalRain.toFixed(1)} mm, soit ${rainPerDay.toFixed(1)} mm par jour en moyenne.`,
+    `Ces indicateurs sont descriptifs et portent sur les données historiques Open-Meteo. Les prévisions affichées proviennent d'Open-Meteo et ne sont pas calculées par Data Sense Pro.`,
+  ].join('\n\n')
 }

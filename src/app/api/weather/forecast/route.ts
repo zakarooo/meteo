@@ -1,26 +1,48 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { forecastQuerySchema, zodErrorMessage } from '@/lib/schemas'
+import { rateLimit } from '@/lib/rateLimit'
+import { fetchOpenMeteo, jsonWithCache } from '@/lib/upstream'
+
+const CACHE_SECONDS = 600
 
 export async function GET(request: NextRequest) {
-  const searchParams = request.nextUrl.searchParams
-  const latitude = searchParams.get('latitude')
-  const longitude = searchParams.get('longitude')
-
-  if (!latitude || !longitude) {
-    return NextResponse.json({ error: 'Missing required parameters' }, { status: 400 })
+  const limited = rateLimit(request, { limit: 60, windowMs: 60_000 })
+  if (!limited.ok) {
+    return NextResponse.json(
+      { error: 'Trop de requêtes, veuillez réessayer dans un instant' },
+      { status: 429, headers: { 'Retry-After': String(limited.retryAfter) } },
+    )
   }
 
-  try {
-    const currentParams = 'temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,precipitation'
-    const hourlyParams = 'temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,weather_code'
-    const dailyParams = 'temperature_2m_max,temperature_2m_min,precipitation_sum,windspeed_10m_max,weathercode,relative_humidity_2m_mean,sunrise,sunset'
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=${currentParams}&hourly=${hourlyParams}&daily=${dailyParams}&timezone=auto&forecast_days=10`
-
-    const response = await fetch(url)
-    const data = await response.json()
-
-    return NextResponse.json(data)
-  } catch (error) {
-    console.error('Forecast weather error:', error)
-    return NextResponse.json({ error: 'Failed to fetch forecast data' }, { status: 500 })
+  const params = request.nextUrl.searchParams
+  const parsed = forecastQuerySchema.safeParse({
+    latitude: params.get('latitude') ?? '',
+    longitude: params.get('longitude') ?? '',
+  })
+  if (!parsed.success) {
+    return NextResponse.json({ error: zodErrorMessage(parsed.error) }, { status: 400 })
   }
+  const { latitude, longitude } = parsed.data
+
+  const url = new URL('https://api.open-meteo.com/v1/forecast')
+  url.searchParams.set('latitude', String(latitude))
+  url.searchParams.set('longitude', String(longitude))
+  url.searchParams.set(
+    'current',
+    'temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,pressure_msl,cloud_cover',
+  )
+  url.searchParams.set(
+    'hourly',
+    'temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,wind_direction_10m,weather_code,pressure_msl,uv_index,visibility',
+  )
+  url.searchParams.set(
+    'daily',
+    'temperature_2m_max,temperature_2m_min,precipitation_sum,windspeed_10m_max,weathercode,relative_humidity_2m_mean,uv_index_max,sunrise,sunset',
+  )
+  url.searchParams.set('timezone', 'auto')
+  url.searchParams.set('forecast_days', '10')
+
+  const upstream = await fetchOpenMeteo(url, CACHE_SECONDS)
+  if (!upstream.ok) return upstream.response
+  return jsonWithCache(upstream.data, CACHE_SECONDS)
 }

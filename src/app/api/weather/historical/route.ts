@@ -1,27 +1,47 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { historicalQuerySchema, zodErrorMessage } from '@/lib/schemas'
+import { rateLimit } from '@/lib/rateLimit'
+import { fetchOpenMeteo, jsonWithCache } from '@/lib/upstream'
+
+const CACHE_SECONDS = 3600
 
 export async function GET(request: NextRequest) {
-  const searchParams = request.nextUrl.searchParams
-  const latitude = searchParams.get('latitude')
-  const longitude = searchParams.get('longitude')
-  const startDate = searchParams.get('start_date')
-  const endDate = searchParams.get('end_date')
-
-  if (!latitude || !longitude || !startDate || !endDate) {
-    return NextResponse.json({ error: 'Missing required parameters' }, { status: 400 })
+  const limited = rateLimit(request, { limit: 30, windowMs: 60_000 })
+  if (!limited.ok) {
+    return NextResponse.json(
+      { error: 'Trop de requêtes, veuillez réessayer dans un instant' },
+      { status: 429, headers: { 'Retry-After': String(limited.retryAfter) } },
+    )
   }
 
-  try {
-    const dailyParams = 'temperature_2m_mean,precipitation_sum,wind_speed_10m_max,relative_humidity_2m_mean,weathercode'
-    const hourlyParams = 'temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,weather_code'
-    const url = `https://archive-api.open-meteo.com/v1/archive?latitude=${latitude}&longitude=${longitude}&start_date=${startDate}&end_date=${endDate}&daily=${dailyParams}&hourly=${hourlyParams}&timezone=auto`
-
-    const response = await fetch(url)
-    const data = await response.json()
-
-    return NextResponse.json(data)
-  } catch (error) {
-    console.error('Historical weather error:', error)
-    return NextResponse.json({ error: 'Failed to fetch historical data' }, { status: 500 })
+  const params = request.nextUrl.searchParams
+  const parsed = historicalQuerySchema.safeParse({
+    latitude: params.get('latitude') ?? '',
+    longitude: params.get('longitude') ?? '',
+    start_date: params.get('start_date') ?? '',
+    end_date: params.get('end_date') ?? '',
+  })
+  if (!parsed.success) {
+    return NextResponse.json({ error: zodErrorMessage(parsed.error) }, { status: 400 })
   }
+  const { latitude, longitude, start_date, end_date } = parsed.data
+
+  const url = new URL('https://archive-api.open-meteo.com/v1/archive')
+  url.searchParams.set('latitude', String(latitude))
+  url.searchParams.set('longitude', String(longitude))
+  url.searchParams.set('start_date', start_date)
+  url.searchParams.set('end_date', end_date)
+  url.searchParams.set(
+    'daily',
+    'temperature_2m_mean,precipitation_sum,wind_speed_10m_max,relative_humidity_2m_mean,weathercode',
+  )
+  url.searchParams.set(
+    'hourly',
+    'temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,weather_code',
+  )
+  url.searchParams.set('timezone', 'auto')
+
+  const upstream = await fetchOpenMeteo(url, CACHE_SECONDS)
+  if (!upstream.ok) return upstream.response
+  return jsonWithCache(upstream.data, CACHE_SECONDS)
 }

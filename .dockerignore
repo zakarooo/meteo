@@ -2,12 +2,18 @@ Dockerfile
 .dockerignore
 node_modules
 npm-debug.log
+*.log
 README.md
 .next
 .git
-package-lock.json
-yarn.lock
-pnpm-lock.yaml
+.vercel
 test
-*.log
 local-*
+examples
+skills
+docs
+billan ecologique
+mini-services
+db
+prisma
+*.tsbuildinfo

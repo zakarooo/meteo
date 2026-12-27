@@ -1,142 +1,120 @@
-# 🚀 Welcome to Z.ai Code Scaffold
+# Data Sense Pro
 
-A modern, production-ready web application scaffold powered by cutting-edge technologies, designed to accelerate your development with [Z.ai](https://chat.z.ai)'s AI-powered coding assistance.
+Poste d'analyse météorologique professionnel : une application de travail en thème sombre (bleu nuit / anthracite) pour explorer des séries météorologiques, visualiser des prévisions, cartographier une localisation, suivre des écarts statistiques et exporter des rapports.
 
-## ✨ Technology Stack
+Les données proviennent de l'API publique **Open-Meteo** (sans clé) : l'application calcule des **statistiques descriptives** sur l'historique (archive ERA5 / ERA5-Land) et affiche les **prévisions à 10 jours** fournies par Open-Meteo, sans transformation.
 
-This scaffold provides a robust foundation built with:
+> **Ce que le projet ne fait pas** : aucun modèle prédictif propre, aucun apprentissage automatique, aucun intervalle de confiance, aucune « inférence bayésienne », aucune validation croisée, aucune corrélation spatiale. Les prévisions affichées sont celles d'Open-Meteo.
 
-### 🎯 Core Framework
-- **⚡ Next.js 15** - The React framework for production with App Router
-- **📘 TypeScript 5** - Type-safe JavaScript for better developer experience
-- **🎨 Tailwind CSS 4** - Utility-first CSS framework for rapid UI development
+## Interface
 
-### 🧩 UI Components & Styling
-- **🧩 shadcn/ui** - High-quality, accessible components built on Radix UI
-- **🎯 Lucide React** - Beautiful & consistent icon library
-- **🌈 Framer Motion** - Production-ready motion library for React
-- **🎨 Next Themes** - Perfect dark mode in 2 lines of code
+- **Navigation latérale** (8 rubriques) : Vue d'ensemble, Analyse météorologique, Prévisions, Historique climatique, Cartographie, Anomalies, Rapports, Paramètres — barre d'onglets défilante sur mobile.
+- **Barre supérieure** : localisation analysée et coordonnées, recherche de ville, période d'analyse, source des données, heure de dernière actualisation, état des données.
+- **Vue d'ensemble** : température actuelle et ressentie, humidité, pression (niveau mer), vent à 10 m (direction, rafales), précipitations, indice UV, visibilité — chaque tuile affiche valeur, unité et contexte ; une donnée absente affiche « — » et « Non disponible ». Synthèse statistique de la période, références de localisation, signaux et qualité.
+- **Analyse météorologique** : un graphique par variable (température, précipitations, humidité, vent), plages 24 h / 7 j / 30 j / 90 j / tout, comparaison à la période précédente, valeurs au survol, légendes, unités, tableau accessible sous chaque graphique, tendance linéaire et moyenne mobile optionnelles.
+- **Prévisions** : distinction explicite observations / conditions actuelles / prévisions API, courbes min-max et précipitations, tableau quotidien 10 jours, tableau horaire 48 h, source et horizon affichés.
+- **Historique climatique** : agrégation mensuelle (moyenne, min, max, cumul de pluie, humidité, vent max), graphiques et tableau, signalement des mois partiels.
+- **Cartographie** : carte sombre CARTO / OpenStreetMap avec zoom et déplacement, coordonnées, fuseau, élévation, contexte météorologique.
+- **Anomalies & qualité** : tableau des écarts (variable, valeur observée, moyenne, seuil k·σ, écart, priorité, type), méthode et limites explicités, avertissement « anomalie statistique ≠ alerte officielle », contrôle de complétude des séries.
+- **Rapports** : méthodologie réellement appliquée, ce que l'application ne fait pas, données utilisées, export du rapport HTML et export CSV des données journalières.
+- **Paramètres** : préférences d'affichage (plage par défaut, prévision/tendance/moyenne mobile, tableaux dépliés), gestion des données locales, source.
 
-### 📋 Forms & Validation
-- **🎣 React Hook Form** - Performant forms with easy validation
-- **✅ Zod** - TypeScript-first schema validation
+## Stack
 
-### 🔄 State Management & Data Fetching
-- **🐻 Zustand** - Simple, scalable state management
-- **🔄 TanStack Query** - Powerful data synchronization for React
-- **🌐 Fetch** - Promise-based HTTP request
+| Domaine | Technos |
+|---|---|
+| Framework | Next.js 16 (App Router), React 19, TypeScript 5 |
+| Styles | Tailwind CSS v4, primitives shadcn/ui, thème sombre unique |
+| Visualisation | Recharts (graphiques), Leaflet + react-leaflet (carte) |
+| Icônes | lucide-react (icônes linéaires uniquement, aucun emoji) |
+| Validation | zod (schémas des routes API) |
+| Données | Open-Meteo : archive, forecast, geocoding (sans clé) |
+| Qualité | Vitest, ESLint 9, GitHub Actions |
 
-### 🗄️ Database & Backend
-- **🗄️ Prisma** - Next-generation TypeScript ORM
-- **🔐 NextAuth.js** - Complete open-source authentication solution
-
-### 🎨 Advanced UI Features
-- **📊 TanStack Table** - Headless UI for building tables and datagrids
-- **🖱️ DND Kit** - Modern drag and drop toolkit for React
-- **📊 Recharts** - Redefined chart library built with React and D3
-- **🖼️ Sharp** - High performance image processing
-
-### 🌍 Internationalization & Utilities
-- **🌍 Next Intl** - Internationalization library for Next.js
-- **📅 Date-fns** - Modern JavaScript date utility library
-- **🪝 ReactUse** - Collection of essential React hooks for modern development
-
-## 🎯 Why This Scaffold?
-
-- **🏎️ Fast Development** - Pre-configured tooling and best practices
-- **🎨 Beautiful UI** - Complete shadcn/ui component library with advanced interactions
-- **🔒 Type Safety** - Full TypeScript configuration with Zod validation
-- **📱 Responsive** - Mobile-first design principles with smooth animations
-- **🗄️ Database Ready** - Prisma ORM configured for rapid backend development
-- **🔐 Auth Included** - NextAuth.js for secure authentication flows
-- **📊 Data Visualization** - Charts, tables, and drag-and-drop functionality
-- **🌍 i18n Ready** - Multi-language support with Next Intl
-- **🚀 Production Ready** - Optimized build and deployment settings
-- **🤖 AI-Friendly** - Structured codebase perfect for AI assistance
-
-## 🚀 Quick Start
+## Démarrage
 
 ```bash
-# Install dependencies
-bun install
-
-# Start development server
-bun run dev
-
-# Build for production
-bun run build
-
-# Start production server
-bun start
+npm ci
+npm run dev        # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) to see your application running.
+```bash
+npm run build      # build production + copie des assets dans .next/standalone
+npm start          # serveur standalone sur http://localhost:3000
+npm run typecheck  # tsc --noEmit
+npm run lint       # ESLint 9 (config Next 16)
+npm test           # Vitest : statistiques, séries, dates, rapport, schémas, rate limit, routes API
+```
 
-## 🤖 Powered by Z.ai
+Docker : `docker build -t data-sense-pro . && docker run -p 3000:3000 data-sense-pro`. Voir `DEPLOYMENT_GUIDE.md`.
 
-This scaffold is optimized for use with [Z.ai](https://chat.z.ai) - your AI assistant for:
-
-- **💻 Code Generation** - Generate components, pages, and features instantly
-- **🎨 UI Development** - Create beautiful interfaces with AI assistance  
-- **🔧 Bug Fixing** - Identify and resolve issues with intelligent suggestions
-- **📝 Documentation** - Auto-generate comprehensive documentation
-- **🚀 Optimization** - Performance improvements and best practices
-
-Ready to build something amazing? Start chatting with Z.ai at [chat.z.ai](https://chat.z.ai) and experience the future of AI-powered development!
-
-## 📁 Project Structure
+## Architecture
 
 ```
 src/
-├── app/                 # Next.js App Router pages
-├── components/          # Reusable React components
-│   └── ui/             # shadcn/ui components
-├── hooks/              # Custom React hooks
-└── lib/                # Utility functions and configurations
+├─ app/
+│  ├─ page.tsx                    <MeteoApp/>
+│  ├─ layout.tsx                  métadonnées, polices Geist, thème sombre
+│  ├─ robots.ts / sitemap.ts / manifest.ts / opengraph-image.tsx
+│  └─ api/weather/                proxys Open-Meteo : geocoding, historical, forecast
+├─ components/
+│  ├─ app/
+│  │  ├─ MeteoApp.tsx             espace de travail : état, analyse, comparaison, préférences
+│  │  ├─ Sidebar.tsx / TopBar.tsx navigation et barre supérieure
+│  │  ├─ ui.tsx                   primitives (Panel, Tag, KeyValue, ViewHeader…)
+│  │  ├─ charts/                  SeriesChart (une variable), ForecastCharts
+│  │  └─ views/                   Overview, Analysis, Forecast, History, Map, Anomalies, Reports, Settings
+│  └─ weather/LocationMap.tsx     carte Leaflet (fond sombre CARTO)
+├─ hooks/
+│  ├─ useWeatherAnalysis.ts       validation client, états, annulation logique, lastUpdated
+│  └─ use-mobile.ts
+└─ lib/
+   ├─ weather.ts                  types Open-Meteo + statistiques pures (moyenne, σ, variance, médiane, OLS, R², moyenne mobile, anomalies)
+   ├─ analysis.ts                 séries de graphiques, tendances, agrégation mensuelle, qualité, période précédente, CSV
+   ├─ report.ts                   génération du rapport HTML (échappement HTML)
+   ├─ schemas.ts / upstream.ts / rateLimit.ts / dates.ts
+   └─ site.ts
 ```
 
-## 🎨 Available Features & Components
+Flux d'une analyse : `TopBar` (ville + période) → `useWeatherAnalysis` → `/api/weather/geocoding` → `/api/weather/historical` → `/api/weather/forecast` → calculs `useMemo` (`weather.ts`, `analysis.ts`) → vues.
 
-This scaffold includes a comprehensive set of modern web development tools:
+## API
 
-### 🧩 UI Components (shadcn/ui)
-- **Layout**: Card, Separator, Aspect Ratio, Resizable Panels
-- **Forms**: Input, Textarea, Select, Checkbox, Radio Group, Switch
-- **Feedback**: Alert, Toast (Sonner), Progress, Skeleton
-- **Navigation**: Breadcrumb, Menubar, Navigation Menu, Pagination
-- **Overlay**: Dialog, Sheet, Popover, Tooltip, Hover Card
-- **Data Display**: Badge, Avatar, Calendar
+| Route | Validation | Cache | Erreurs |
+|---|---|---|---|
+| `GET /api/weather/geocoding?name=` | zod (1–100 car.) | 24 h | 400 / 404 / 502 / 504 |
+| `GET /api/weather/historical?latitude&longitude&start_date&end_date` | zod (lat/lon bornés, dates réelles, `start ≤ end ≤ today+1`, plage ≤ 5 ans, archive ≥ 1940) | 1 h | 400 / 502 / 504 |
+| `GET /api/weather/forecast?latitude&longitude` | zod (lat/lon bornés) | 10 min | 400 / 502 / 504 |
+| `GET /api` | — | — | healthcheck |
 
-### 📊 Advanced Data Features
-- **Tables**: Powerful data tables with sorting, filtering, pagination (TanStack Table)
-- **Charts**: Beautiful visualizations with Recharts
-- **Forms**: Type-safe forms with React Hook Form + Zod validation
+Rate limiting en mémoire (best-effort, par instance) : 60 req/min (forecast, géocodage), 30 req/min (historique) → `429`.
+Le forecast demande à Open-Meteo : température, humidité, ressenti, code WMO, vent (vitesse, direction, rafales), précipitations, pression, couverture nuageuse, UV, visibilité.
 
-### 🎨 Interactive Features
-- **Animations**: Smooth micro-interactions with Framer Motion
-- **Drag & Drop**: Modern drag-and-drop functionality with DND Kit
-- **Theme Switching**: Built-in dark/light mode support
+## Qualité
 
-### 🔐 Backend Integration
-- **Authentication**: Ready-to-use auth flows with NextAuth.js
-- **Database**: Type-safe database operations with Prisma
-- **API Client**: HTTP requests with Fetch + TanStack Query
-- **State Management**: Simple and scalable with Zustand
+- `npm run typecheck` (`tsc --noEmit`) : 0 erreur ; erreurs TypeScript bloquantes au build
+- `npm run lint` (ESLint 9 + config Next 16) : 0 erreur, 0 warning
+- `npm test` (Vitest) : logique météo, analyse, séries, dates/fuseaux, rapport HTML, schémas zod, rate limit, routes API
+- `npm run build` : OK ; `npm audit` : 0 vulnérabilité
+- CI GitHub Actions (`.github/workflows/ci.yml`) : install → typecheck → lint → test → build sur `push` / `pull_request`
 
-### 🌍 Production Features
-- **Internationalization**: Multi-language support with Next Intl
-- **Image Optimization**: Automatic image processing with Sharp
-- **Type Safety**: End-to-end TypeScript with Zod validation
-- **Essential Hooks**: 100+ useful React hooks with ReactUse for common patterns
+## Limites connues
 
-## 🤝 Get Started with Z.ai
+- Les statistiques sont **descriptives** : la tendance linéaire dépend de la fenêtre choisie et n'est pas désaisonnalisée ; les écarts σ ne tiennent pas compte de la saisonnalité.
+- Les prévisions affichées sont celles d'Open-Meteo ; aucune incertitude n'est calculée par l'application.
+- L'historique provient d'une réanalyse (grille ~9–25 km), pas de stations locales.
+- Le rate limiting est en mémoire : pour une garantie distribuée, brancher Upstash Redis ou Vercel Firewall.
+- Préférences et analyses récentes restent dans le `localStorage` du navigateur ; pas de comptes ni de synchronisation.
+- Les scores Lighthouse ne sont pas encore documentés dans le dépôt.
 
-1. **Clone this scaffold** to jumpstart your project
-2. **Visit [chat.z.ai](https://chat.z.ai)** to access your AI coding assistant
-3. **Start building** with intelligent code generation and assistance
-4. **Deploy with confidence** using the production-ready setup
+## Documentation
 
----
+- `docs/AUDIT_GLOBAL_METEO.md` — audit technique et produit (état au commit `ffbfb22`, avant les corrections)
+- `docs/AUDIT_BESOINS_FONCTIONNELS.md` — besoins, cas d'usage, écarts
+- `docs/ARCHITECTURE_METEO.md` — architecture et responsabilités
+- `docs/ANALYSE_FIABILITE_STATISTIQUE.md` — fiabilité des calculs
+- `docs/PLAN_OPTIMISATION_METEO.md` — backlog priorisé P0 → P3
 
-Built with ❤️ for the developer community. Supercharged by [Z.ai](https://chat.z.ai) 🚀
-# meteo
+## Licence
+
+MIT (voir `LICENSE`).

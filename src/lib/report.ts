@@ -1,10 +1,20 @@
 import {
   WeatherData,
   kpiStats,
-  computeConfidence,
+  computeStability,
   detectAnomalies,
-  getWeatherLabel,
+  formatDate,
+  formatDateFull,
 } from "@/lib/weather"
+
+function escapeHtml(value: unknown): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;")
+}
 
 export function generateReportHtml(weatherData: WeatherData): string {
   const hist = weatherData.historical?.daily
@@ -13,8 +23,12 @@ export function generateReportHtml(weatherData: WeatherData): string {
   if (!hist || !fore) return ""
 
   const stats = kpiStats(weatherData)!
-  const confidence = computeConfidence(weatherData.historical)
+  const stability = computeStability(weatherData.historical)
   const anomalies = detectAnomalies(weatherData.historical)
+  const days = hist.time.length || 1
+  const rainPerDay = stats.totalRain / days
+  const safeCity = escapeHtml(weatherData.city)
+  const safeCountry = escapeHtml(weatherData.country)
   const reportDate = new Date().toLocaleDateString("fr-FR", {
     day: "2-digit",
     month: "2-digit",
@@ -30,9 +44,9 @@ export function generateReportHtml(weatherData: WeatherData): string {
         .map(
           (a) => `
         <tr>
-          <td><strong>${new Date(a.date).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" })}</strong></td>
+          <td><strong>${escapeHtml(formatDateFull(a.date))}</strong></td>
           <td>${a.type === "thermal" ? "Thermique" : a.type === "rain" ? "Précipitations" : "Vent"}</td>
-          <td>${a.message}</td>
+          <td>${escapeHtml(a.message)}</td>
         </tr>`
         )
         .join("")
@@ -44,7 +58,7 @@ export function generateReportHtml(weatherData: WeatherData): string {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Rapport d'Analyse Météorologique - ${weatherData.city}</title>
+    <title>Rapport d'Analyse Météorologique - ${safeCity}</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
 
@@ -109,8 +123,8 @@ export function generateReportHtml(weatherData: WeatherData): string {
             padding: 25px; border-radius: 12px; margin-top: 20px;
         }
         .confidence-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 15px; }
-        .confidence-score { font-size: 48px; font-weight: 700; color: ${confidence.color}; }
-        .confidence-label { font-size: 18px; font-weight: 600; color: ${confidence.color}; }
+        .confidence-score { font-size: 40px; font-weight: 700; color: ${stability.color}; white-space: nowrap; }
+        .confidence-label { font-size: 18px; font-weight: 600; color: ${stability.color}; }
         .confidence-text { font-size: 15px; color: #475569; text-align: justify; }
         .confidence-text p { margin-bottom: 10px; }
 
@@ -157,8 +171,9 @@ export function generateReportHtml(weatherData: WeatherData): string {
     <div class="container">
         <header>
             <h1>Rapport d'Analyse Météorologique</h1>
-            <div class="location">${weatherData.city}, ${weatherData.country}</div>
+            <div class="location">${safeCity}, ${safeCountry}</div>
             <div class="date">Date du rapport : ${reportDate}</div>
+            <div class="date" style="margin-top:6px; font-size:13px;">Coordonnées : ${weatherData.latitude.toFixed(4)}°, ${weatherData.longitude.toFixed(4)}°</div>
         </header>
 
         <div class="content">
@@ -171,33 +186,31 @@ export function generateReportHtml(weatherData: WeatherData): string {
                     <div class="kpi-card temperature"><div class="kpi-title">Température Moyenne</div><div class="kpi-value">${avgTemp}<span class="kpi-unit">°C</span></div></div>
                     <div class="kpi-card humidity"><div class="kpi-title">Humidité Relative</div><div class="kpi-value">${avgHumidity}<span class="kpi-unit">%</span></div></div>
                     <div class="kpi-card rain"><div class="kpi-title">Cumul Précipitations</div><div class="kpi-value">${totalRain}<span class="kpi-unit">mm</span></div></div>
-                    <div class="kpi-card wind"><div class="kpi-title">Vent Max Enregistré</div><div class="kpi-value">${maxWind}<span class="kpi-unit">km/h</span></div></div>
+                    <div class="kpi-card wind"><div class="kpi-title">Vent moyen max (10 m)</div><div class="kpi-value">${maxWind}<span class="kpi-unit">km/h</span></div></div>
                 </div>
             </div>
 
             <div class="section">
-                <div class="section-title"><div class="section-number">2</div><span>Contexte & Prédiction</span></div>
+                <div class="section-title"><div class="section-number">2</div><span>Contexte & Dispersion Observée</span></div>
                 <div class="confidence-box">
                     <div class="confidence-header">
                         <div>
-                            <div style="font-size:14px; color:#64748b; margin-bottom:5px;">Indice de Confiance</div>
-                            <div class="confidence-label">${confidence.label}</div>
+                            <div style="font-size:14px; color:#64748b; margin-bottom:5px;">Écart-type des températures moyennes journalières</div>
+                            <div class="confidence-label">${stability.label}</div>
                         </div>
-                        <div class="confidence-score">${confidence.score}%</div>
+                        <div class="confidence-score">σ = ${stability.std.toFixed(2)}°C</div>
                     </div>
                     <div class="confidence-text">
-                        <p><strong>Analyse contextuelle :</strong> L'étude statistique des données historiques sur la période sélectionnée révèle une température moyenne stable autour de <strong>${avgTemp}°C</strong>.</p>
-                        <p><strong>Tendance précipitative :</strong> ${parseFloat(totalRain) > 200
-                          ? `Le volume de précipitations cumulé de <strong>${totalRain}mm</strong> indique une période particulièrement humide pour cette fenêtre temporelle, suggérant des conditions propices aux phénomènes pluvieux intenses.`
-                          : `Le volume de précipitations cumulé de <strong>${totalRain}mm</strong> indique une période sèche, caractérisée par une faible activité pluvieuse et des conditions atmosphériques stables.`}</p>
-                        <p><strong>Fiabilité prédictive :</strong> Basé sur l'analyse de la variance des températures historiques (σ = ${confidence.std.toFixed(2)}°C), notre modèle prédit une continuité des tendances actuelles avec un degré de certitude de <strong>${confidence.score}%</strong>. Les prévisions sont considérées comme ${confidence.label.toLowerCase()}.</p>
+                        <p><strong>Températures :</strong> sur la période du ${stats.periodStart} au ${stats.periodEnd} (${days} jours), la température moyenne est de <strong>${avgTemp}°C</strong> et l'écart-type de <strong>${stability.std.toFixed(2)}°C</strong>. L'écart-type mesure la dispersion des températures passées : ce n'est pas une incertitude de prévision.</p>
+                        <p><strong>Précipitations :</strong> cumul de <strong>${totalRain} mm</strong> sur la période, soit une moyenne de <strong>${rainPerDay.toFixed(1)} mm/jour</strong>.</p>
+                        <p><strong>Prévisions :</strong> les prévisions à 10 jours présentées dans ce rapport sont fournies telles quelles par l'API Open-Meteo. Elles ne sont pas produites par Data Sense Pro et leur incertitude augmente avec l'horizon.</p>
                     </div>
                 </div>
             </div>
 
             <div class="section">
-                <div class="section-title"><div class="section-number">3</div><span>Anomalies de Saison Détectées</span></div>
-                <span class="anomaly-badge">Détection automatique (écart > 1,5 σ vs moyenne de la période)</span>
+                <div class="section-title"><div class="section-number">3</div><span>Écarts Statistiques Détectés</span></div>
+                <span class="anomaly-badge">Écart > 1,5 σ (température, pluie) ou > 2 σ (vent) par rapport à la moyenne de la période — sans référence saisonnière</span>
                 <table>
                     <thead>
                         <tr><th>Date</th><th>Type</th><th>Description</th></tr>
@@ -208,14 +221,14 @@ export function generateReportHtml(weatherData: WeatherData): string {
 
             <div class="section">
                 <div class="section-title"><div class="section-number">4</div><span>Prévisions sur 10 jours</span></div>
-                <div style="text-align:center; margin-bottom:15px; color:#64748b; font-style:italic;">Prévisions météorologiques à moyen terme</div>
+                <div style="text-align:center; margin-bottom:15px; color:#64748b; font-style:italic;">Prévisions Open-Meteo affichées telles quelles · l'incertitude croît avec l'horizon</div>
                 <table>
                     <thead>
                         <tr><th>Date</th><th>Max °C</th><th>Min °C</th><th>Pluie mm</th><th>Humidité</th></tr>
                     </thead>
                     <tbody>
                         ${fore.time.map((t, i) => {
-                          const dateStr = new Date(t).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" })
+                          const dateStr = formatDate(t)
                           const humid = fore.relative_humidity_2m_mean?.[i] ?? "—"
                           return `
                         <tr>
@@ -231,52 +244,42 @@ export function generateReportHtml(weatherData: WeatherData): string {
             </div>
 
             <div class="section">
-                <div class="section-title"><div class="section-number">5</div><span>Méthodologie Scientifique & Algorithme</span></div>
+                <div class="section-title"><div class="section-number">5</div><span>Méthodologie & Limites</span></div>
                 <div class="methodology-text">
-                    <p><strong>Sources de données :</strong> Ce rapport s'appuie sur des données météorologiques historiques et prévisionnelles issues de l'API <em>Open-Meteo</em>, alimentée par des réseaux d'observation internationaux (NOAA, ECMWF, DWD). Les données sont synchronisées avec le fuseau horaire local et soumises à des contrôles de qualité automatiques.</p>
-                    <p><strong>Traitement statistique :</strong> L'analyse des données historiques est réalisée selon une méthodologie rigoureuse incluant :</p>
+                    <p><strong>Sources de données :</strong> Ce rapport utilise l'API publique <em>Open-Meteo</em> : l'archive de réanalyse (ERA5 / ERA5-Land, grille d'environ 9 à 25 km) pour l'historique et l'API de prévision (10 jours) pour les prévisions. Les dates et heures sont celles fournies par Open-Meteo dans le fuseau horaire de la localisation.</p>
+                    <p><strong>Ce qui est réellement calculé par Data Sense Pro :</strong></p>
                     <ul class="key-points">
-                        <li>Calcul des moyennes mobiles sur fenêtres temporelles ajustables</li>
-                        <li>Analyse de la variance et de l'écart-type pour évaluer la stabilité climatique</li>
-                        <li>Détection des anomalies saisonnières via la méthode des seuils statistiques (σ)</li>
-                        <li>Corrélation spatiale avec les stations météorologiques adjacentes</li>
+                        <li>Moyenne, écart-type (diviseur N) et variance des séries historiques</li>
+                        <li>Moyenne mobile simple (fenêtres de 6 heures ou 7 jours)</li>
+                        <li>Régression linéaire par moindres carrés ordinaires (pente et R²) sur les températures</li>
+                        <li>Seuils statistiques simples pour signaler des écarts à la moyenne de la période</li>
+                        <li>Plage descriptive ±σ autour des températures historiques</li>
                     </ul>
-                    <p><strong>Modèle algorithmique :</strong> Notre système de prédiction intègre plusieurs approches complémentaires :</p>
-                    <ul class="key-points">
-                        <li><strong>Analyse de régression linéaire :</strong> Projection des tendances temporelles basée sur l'historique des données</li>
-                        <li><strong>Inférence bayésienne :</strong> Mise à jour des probabilités conditionnelles en fonction des nouvelles observations</li>
-                        <li><strong>Fan Chart d'incertitude :</strong> Intervalle de confiance élargi avec l'horizon de prévision</li>
-                        <li><strong>Validation croisée :</strong> Comparaison avec les années précédentes pour calibrer les prévisions</li>
-                    </ul>
+                    <p><strong>Ce que Data Sense Pro ne fait pas :</strong> l'application ne produit aucun modèle prédictif, n'entraîne aucun algorithme et n'évalue aucune prévision. Les prévisions affichées sont celles d'Open-Meteo, reproduites sans modification. Il n'y a ni apprentissage automatique, ni validation croisée, ni calcul d'intervalle de confiance.</p>
                     <div class="methodology-box">
-                        <strong>Limites et cadre d'utilisation :</strong>
+                        <strong>Limites d'utilisation :</strong>
                         <ul class="key-points" style="margin-top:10px;">
-                            <li>Les prévisions au-delà de 7 jours présentent une incertitude intrinsèque accrue</li>
-                            <li>Les phénomènes météorologiques extrêmes rares peuvent ne pas être parfaitement capturés</li>
-                            <li>Le modèle ne prend pas en compte les changements climatiques soudains ou non linéaires</li>
-                            <li>Une revalidation périodique est recommandée pour les applications critiques</li>
+                            <li>Les valeurs historiques sont des données de réanalyse, pas des mesures de station locale</li>
+                            <li>Les prévisions proviennent d'un tiers et leur incertitude augmente fortement avec l'horizon (au-delà de 5 à 7 jours)</li>
+                            <li>Les écarts signalés sont calculés par rapport à la moyenne de la période sélectionnée, sans référence saisonnière : ils ne constituent pas une détection d'anomalie climatique</li>
+                            <li>La tendance linéaire dépend fortement de la fenêtre choisie et n'est pas désaisonnalisée</li>
+                            <li>Ce rapport est un outil de lecture de données publiques et ne remplace pas une expertise météorologique professionnelle</li>
                         </ul>
                     </div>
                 </div>
             </div>
 
             <div class="section">
-                <div class="section-title"><div class="section-number">6</div><span>Cadre Institutionnel</span></div>
+                <div class="section-title"><div class="section-number">6</div><span>Traçabilité</span></div>
                 <div class="methodology-text">
-                    <p><strong>Usage prévu :</strong> Ce rapport est conçu pour répondre aux besoins d'organisations institutionnelles exigeantes en matière de rigueur scientifique et de fiabilité des données.</p>
-                    <ul class="key-points">
-                        <li><strong>Cabinets d'études :</strong> Support à la décision stratégique, analyses environnementales, études d'impact</li>
-                        <li><strong>Organisations Non Gouvernementales (ONG) :</strong> Planification humanitaire, gestion des crises climatiques, allocation des ressources</li>
-                        <li><strong>Administration publique :</strong> Prévention des risques naturels, gestion du territoire, politiques publiques d'adaptation climatique</li>
-                        <li><strong>Entreprises :</strong> Planification logistique, gestion des risques opérationnels, assurance climatique</li>
-                    </ul>
+                    <p><strong>Usage prévu :</strong> Ce rapport est un outil descriptif destiné à l'exploration de données météorologiques publiques (étudiants, analystes, curieux). Il ne constitue pas une source de prévision opérationnelle.</p>
                     <div class="institutional-box">
-                        <strong>Principes de transparence et de reproductibilité :</strong>
+                        <strong>Transparence et reproductibilité :</strong>
                         <ul class="key-points" style="margin-top:10px;">
-                            <li><strong>Transparence des sources :</strong> Toutes les données proviennent de sources publiques et documentées</li>
-                            <li><strong>Traçabilité :</strong> Chaque rapport inclut les références temporelles et spatiales exactes des données utilisées</li>
-                            <li><strong>Reproductibilité :</strong> La méthodologie algorithmique est documentée et peut être appliquée de manière identique sur d'autres localisations ou périodes</li>
-                            <li><strong>Indépendance :</strong> Les analyses sont réalisées sans influence externe, selon des critères purement scientifiques</li>
+                            <li><strong>Sources :</strong> toutes les données proviennent d'Open-Meteo, API publique et documentée</li>
+                            <li><strong>Traçabilité :</strong> période analysée, coordonnées et date de génération sont indiquées dans ce rapport</li>
+                            <li><strong>Reproductibilité :</strong> les calculs sont implémentés dans <code>src/lib/weather.ts</code> et peuvent être rejoués sur d'autres localisations ou périodes</li>
+                            <li><strong>Code source :</strong> le dépôt du projet documente les fonctions utilisées et leurs limites</li>
                         </ul>
                     </div>
                 </div>

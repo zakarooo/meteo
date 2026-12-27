@@ -1,11 +1,5 @@
-import WeatherDashboard from "@/components/weather/WeatherDashboard"
-import LandingExperience from "@/components/landing/LandingExperience"
+import MeteoApp from "@/components/app/MeteoApp"
 
 export default function Page() {
-  return (
-    <>
-      <LandingExperience />
-      <WeatherDashboard />
-    </>
-  )
+  return <MeteoApp />
 }

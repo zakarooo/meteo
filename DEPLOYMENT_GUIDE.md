@@ -1,180 +1,51 @@
-# Build l'image Docker
-docker build -t meteo-madagascar:latest .
+# Guide de déploiement — Data Sense Pro
 
-# Run localement pour tester
-docker run -p 3000:3000 meteo-madagascar:latest
+Application Next.js 15 (App Router) avec `output: "standalone"`. Aucune variable d'environnement n'est requise : les données proviennent de l'API publique Open-Meteo (sans clé).
 
-# Pousser sur Docker Hub
-docker tag meteo-madagascar:latest votre-username/meteo-madagascar:latest
-docker push votre-username/meteo-madagascar:latest
+## Prérequis
 
-# Déployer sur Docker Compose
-cat > docker-compose.yml << 'EOF2'
-version: "3.8"
+- Node.js 20+ (22 recommandé) et npm
+- Aucun compte, aucune clé API
 
-services:
-  meteo-app:
-    image: votre-username/meteo-madagascar:latest
-    container_name: meteo-madagascar
-    restart: always
-    ports:
-      - "3000:3000"
-    environment:
-      - NODE_ENV=production
-      - PORT=3000
-    networks:
-      - meteo-network
+## Local
 
-networks:
-  meteo-network:
-    driver: bridge
-EOF2
-
-# Démarrer avec docker-compose
-docker-compose up -d
-
----
-
-## 📊 Comparaison des options
-
-| Option | Difficulté | Coût | Performance | Recommandé pour |
-|--------|-------------|-------|--------------|------------------|
-| **Vercel** | ⭐ Facile | Gratuit | ⭐⭐⭐⭐⭐ | Débutants, MVP |
-| **Netlify** | ⭐⭐ Facile | Gratuit | ⭐⭐⭐⭐ | Projets personnels |
-| **VPS** | ⭐⭐⭐⭐ Difficile | $5-10/mois | ⭐⭐⭐⭐⭐ | Production, entreprise |
-| **Docker** | ⭐⭐⭐ Moyen | Variable | ⭐⭐⭐⭐⭐ | DevOps, équipe |
-
----
-
-## ✅ Checklist avant déploiement
-
-### Code
-- [ ] Code commité sur Git
-- [ ] .gitignore configuré correctement
-- [ ] Variables d'environnement en .env.example
-- [ ] Pas de console.log() en production
-- [ ] Types TypeScript valides
-
-### Performance
-- [ ] Images optimisées
-- [ ] Minification CSS/JS activée
-- [ ] Cache configuré
-- [ ] Build sans erreurs (`bun run lint`)
-
-### Sécurité
-- [ ] Pas de secrets dans le code
-- [ ] Variables d'environnement sécurisées
-- [ ] HTTPS activé
-- [ ] Rate limiting sur API
-
-### Tests
-- [ ] Fonctionnalité testée
-- [ ] Mobile responsive vérifié
-- [ ] Cross-browser testé
-
----
-
-## 🚨 Dépannage
-
-### Erreur: Build failed sur Vercel
-**Solution** : Vérifier que toutes les dépendances sont dans package.json
 ```bash
-cat package.json | grep -A 50 "dependencies"
+npm ci
+npm run dev        # http://localhost:3000
 ```
 
-### Erreur: Page blanche
-**Solution** : Vérifier les logs du serveur
+Production locale :
+
 ```bash
-# Sur Vercel
-vercel logs
-
-# Sur VPS avec PM2
-pm2 logs meteo-madagascar
-
-# Sur Docker
-docker logs meteo-app
+npm run build      # next build + copie des assets dans .next/standalone
+npm start          # node .next/standalone/server.js → http://localhost:3000
 ```
 
-### Erreur: API ne fonctionne pas
-**Solution** : Vérifier les routes API dans Next.js App Router
+## Vercel (recommandé)
+
+1. Importer le dépôt `zakarooo/meteo` dans Vercel (framework détecté : Next.js).
+2. Laisser les réglages par défaut : `npm install` / `npm run build`, aucune variable d'environnement.
+3. Chaque push sur `main` déclenche un déploiement.
+
+## Docker
+
 ```bash
-# Vérifier structure
-ls -la src/app/api/
+docker build -t data-sense-pro .
+docker run --rm -p 3000:3000 data-sense-pro
+# http://localhost:3000
 ```
 
-### Erreur: Variables d'environnement non chargées
-**Solution** : S'assurer que les variables sont préfixées par NEXT_PUBLIC_ si utilisées côté client
+L'image multi-stage utilise `node:22-alpine`, `npm ci`, puis le serveur standalone en utilisateur non-root (`nextjs`).
+Le fichier `.dockerignore` exclut le code non nécessaire au runtime (docs, skills, examples, prisma).
 
----
+## Vérification post-déploiement
 
-## 📈 Monitoring et Maintenance
-
-### Logs
 ```bash
-# Vercel Dashboard → Logs
-# Ou CLI
-vercel logs
+curl -I http://localhost:3000                                   # 200
+curl -I http://localhost:3000/api/weather/forecast?latitude=48.85&longitude=2.35  # 200
 ```
 
-### Analytics
-- Vercel Analytics (intégré)
-- Google Analytics
-- Vercel Speed Insights
+## Limites connues
 
-### Mises à jour
-```bash
-# Pull latest changes
-git pull origin main
-
-# Install dependencies
-bun install
-
-# Rebuild (si nécessaire)
-bun run build
-
-# Redeploy
-vercel --prod
-```
-
----
-
-## 🎯 Recommandation finale
-
-**Pour ce projet Météo Madagascar, je recommande :**
-
-### Phase 1 (Développement/MVP)
-→ **Vercel Gratuit**
-- Zéro configuration
-- Déploiement en 2 minutes
-- HTTPS automatique
-- Parfait pour tester l'application
-
-### Phase 2 (Production)
-→ **VPS avec Nginx + PM2**
-- Contrôle total
-- Coût mensuel bas (~$6/mois)
-- Performance optimale
-- Possibilité d'ajouter des services (base de données, WebSocket, etc.)
-
-### Phase 3 (Évolutivité)
-→ **Docker + Kubernetes**
-- Mise à l'échelle facile
-- Environnements multiples (dev, staging, prod)
-- CI/CD avancé
-
----
-
-## 📞 Support et Ressources
-
-- **Next.js Docs** : https://nextjs.org/docs
-- **Vercel Docs** : https://vercel.com/docs
-- **Docker Docs** : https://docs.docker.com
-- **PM2 Docs** : https://pm2.keymetrics.io/docs
-
----
-
-## 🎉 Félicitations !
-
-Vous avez maintenant toutes les informations pour déployer votre application Météo Madagascar en production !
-
-Commencez par Vercel pour un déploiement rapide et simple, puis évoluez vers une solution VPS/Docker si besoin.
+- Le rate limiting des API est en mémoire (par instance serverless) : best-effort.
+- Aucune base de données n'est utilisée : les favoris restent dans le `localStorage` du navigateur.
