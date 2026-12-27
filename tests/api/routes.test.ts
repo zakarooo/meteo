@@ -38,7 +38,7 @@ describe("GET /api (healthcheck)", () => {
   it("répond 200 avec le statut du service", async () => {
     const res = await healthGET();
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ status: "ok", service: "data-sense-pro" });
+    expect(await res.json()).toEqual({ status: "ok", service: "meteo-orpin" });
   });
 });
 

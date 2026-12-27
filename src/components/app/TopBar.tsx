@@ -1,6 +1,6 @@
 "use client"
 
-import { Activity, Clock, Database, Loader2, MapPin, RefreshCw } from "lucide-react"
+import { Activity, Clock, Loader2, MapPin, RefreshCw } from "lucide-react"
 import { Tag, type Tone } from "@/components/app/ui"
 import type { WeatherData } from "@/lib/weather"
 
@@ -65,7 +65,7 @@ export function TopBar({
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 lg:px-6">
         <div className="flex items-center gap-2 lg:hidden">
           <Activity className="h-4 w-4 text-cyan-300" aria-hidden="true" />
-          <span className="text-sm font-semibold tracking-tight">Data Sense Pro</span>
+          <span className="text-sm font-semibold tracking-tight">Météo Orpin</span>
         </div>
 
         <div className="min-w-0">
@@ -84,10 +84,6 @@ export function TopBar({
         </div>
 
         <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-muted-foreground">
-          <span className="flex items-center gap-1.5" title="Source des données météorologiques">
-            <Database className="size-3.5" aria-hidden="true" />
-            Source : Open-Meteo
-          </span>
           <span className="flex items-center gap-1.5" title="Date et heure de la dernière actualisation">
             <Clock className="size-3.5" aria-hidden="true" />
             <span>

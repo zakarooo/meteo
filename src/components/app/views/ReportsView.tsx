@@ -65,7 +65,7 @@ export function ReportsView({
     const html = generateReportHtml(data)
     if (!html) return
     downloadFile(
-      `Rapport_DataSensePro_${safeName(data.city)}_${stats?.periodStart}_${stats?.periodEnd}.html`,
+      `Rapport_MeteoOrpin_${safeName(data.city)}_${stats?.periodStart}_${stats?.periodEnd}.html`,
       html,
       "text/html;charset=utf-8",
     )

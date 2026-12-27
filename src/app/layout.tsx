@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-const DEFAULT_TITLE = "Data Sense Pro — Analyse Météorologique";
+const DEFAULT_TITLE = "Météo Orpin — Analyse Météorologique";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -36,8 +36,8 @@ export const metadata: Metadata = {
   authors: [{ name: SITE_NAME }],
   alternates: { canonical: "/" },
   icons: {
-    icon: [{ url: "/logo.svg", type: "image/svg+xml" }],
-    shortcut: ["/logo.svg"],
+    icon: [{ url: "/favicon.svg", type: "image/svg+xml" }],
+    shortcut: ["/favicon.svg"],
   },
   openGraph: {
     type: "website",

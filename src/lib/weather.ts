@@ -563,6 +563,6 @@ export function generateAnalysis(weatherData: WeatherData | null): string {
     `Sur la période du ${stats.periodStart} au ${stats.periodEnd} (${n} jours), la température moyenne est de ${stats.avgTemp.toFixed(1)} °C, avec un écart-type de ${stability.std.toFixed(2)} °C.`,
     `La tendance linéaire estimée sur la période est ${direction} (${stats.trendDelta >= 0 ? '+' : ''}${stats.trendDelta.toFixed(2)} °C sur la période, R² = ${r2.toFixed(2)}).`,
     `Les précipitations cumulées atteignent ${stats.totalRain.toFixed(1)} mm, soit ${rainPerDay.toFixed(1)} mm par jour en moyenne.`,
-    `Ces indicateurs sont descriptifs et portent sur les données historiques Open-Meteo. Les prévisions affichées proviennent d'Open-Meteo et ne sont pas calculées par Data Sense Pro.`,
+    `Ces indicateurs sont descriptifs et portent sur les données historiques Open-Meteo. Les prévisions affichées proviennent d'Open-Meteo et ne sont pas calculées par Météo Orpin.`,
   ].join('\n\n')
 }

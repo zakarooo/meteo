@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 
-export const alt = "Data Sense Pro — Poste d'analyse météorologique";
+export const alt = "Météo Orpin — Poste d'analyse météorologique";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -31,7 +31,7 @@ export default async function OpengraphImage() {
             color: "#67e8f9",
           }}
         >
-          Data Sense Pro
+          Météo Orpin
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>

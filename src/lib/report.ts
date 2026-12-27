@@ -203,7 +203,7 @@ export function generateReportHtml(weatherData: WeatherData): string {
                     <div class="confidence-text">
                         <p><strong>Températures :</strong> sur la période du ${stats.periodStart} au ${stats.periodEnd} (${days} jours), la température moyenne est de <strong>${avgTemp}°C</strong> et l'écart-type de <strong>${stability.std.toFixed(2)}°C</strong>. L'écart-type mesure la dispersion des températures passées : ce n'est pas une incertitude de prévision.</p>
                         <p><strong>Précipitations :</strong> cumul de <strong>${totalRain} mm</strong> sur la période, soit une moyenne de <strong>${rainPerDay.toFixed(1)} mm/jour</strong>.</p>
-                        <p><strong>Prévisions :</strong> les prévisions à 10 jours présentées dans ce rapport sont fournies telles quelles par l'API Open-Meteo. Elles ne sont pas produites par Data Sense Pro et leur incertitude augmente avec l'horizon.</p>
+                        <p><strong>Prévisions :</strong> les prévisions à 10 jours présentées dans ce rapport sont fournies telles quelles par l'API Open-Meteo. Elles ne sont pas produites par Météo Orpin et leur incertitude augmente avec l'horizon.</p>
                     </div>
                 </div>
             </div>
@@ -247,7 +247,7 @@ export function generateReportHtml(weatherData: WeatherData): string {
                 <div class="section-title"><div class="section-number">5</div><span>Méthodologie & Limites</span></div>
                 <div class="methodology-text">
                     <p><strong>Sources de données :</strong> Ce rapport utilise l'API publique <em>Open-Meteo</em> : l'archive de réanalyse (ERA5 / ERA5-Land, grille d'environ 9 à 25 km) pour l'historique et l'API de prévision (10 jours) pour les prévisions. Les dates et heures sont celles fournies par Open-Meteo dans le fuseau horaire de la localisation.</p>
-                    <p><strong>Ce qui est réellement calculé par Data Sense Pro :</strong></p>
+                    <p><strong>Ce qui est réellement calculé par Météo Orpin :</strong></p>
                     <ul class="key-points">
                         <li>Moyenne, écart-type (diviseur N) et variance des séries historiques</li>
                         <li>Moyenne mobile simple (fenêtres de 6 heures ou 7 jours)</li>
@@ -255,7 +255,7 @@ export function generateReportHtml(weatherData: WeatherData): string {
                         <li>Seuils statistiques simples pour signaler des écarts à la moyenne de la période</li>
                         <li>Plage descriptive ±σ autour des températures historiques</li>
                     </ul>
-                    <p><strong>Ce que Data Sense Pro ne fait pas :</strong> l'application ne produit aucun modèle prédictif, n'entraîne aucun algorithme et n'évalue aucune prévision. Les prévisions affichées sont celles d'Open-Meteo, reproduites sans modification. Il n'y a ni apprentissage automatique, ni validation croisée, ni calcul d'intervalle de confiance.</p>
+                    <p><strong>Ce que Météo Orpin ne fait pas :</strong> l'application ne produit aucun modèle prédictif, n'entraîne aucun algorithme et n'évalue aucune prévision. Les prévisions affichées sont celles d'Open-Meteo, reproduites sans modification. Il n'y a ni apprentissage automatique, ni validation croisée, ni calcul d'intervalle de confiance.</p>
                     <div class="methodology-box">
                         <strong>Limites d'utilisation :</strong>
                         <ul class="key-points" style="margin-top:10px;">
@@ -287,9 +287,9 @@ export function generateReportHtml(weatherData: WeatherData): string {
         </div>
 
         <footer>
-            <div class="footer-badge">Data Sense Pro</div>
+            <div class="footer-badge">Météo Orpin</div>
             <div class="footer-copyright">
-                © ${new Date().getFullYear()} Data Sense Pro - Moteur d'Analyse Météorologique<br>
+                © ${new Date().getFullYear()} Météo Orpin - Moteur d'Analyse Météorologique<br>
                 <em style="font-size:12px; opacity:0.7;">Rapport généré automatiquement le ${reportDate}</em>
             </div>
         </footer>

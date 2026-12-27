@@ -31,10 +31,10 @@ export function Sidebar({
         </div>
         <div className="min-w-0">
           <div className="text-[13px] font-semibold leading-tight tracking-tight text-foreground">
-            Data Sense Pro
+            Météo Orpin
           </div>
           <div className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
-            Météo · Analyse
+            Analyse météorologique
           </div>
         </div>
       </div>

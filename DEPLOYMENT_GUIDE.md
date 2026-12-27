@@ -1,4 +1,4 @@
-# Guide de déploiement — Data Sense Pro
+# Guide de déploiement — Météo Orpin
 
 Application Next.js 15 (App Router) avec `output: "standalone"`. Aucune variable d'environnement n'est requise : les données proviennent de l'API publique Open-Meteo (sans clé).
 
@@ -30,8 +30,8 @@ npm start          # node .next/standalone/server.js → http://localhost:3000
 ## Docker
 
 ```bash
-docker build -t data-sense-pro .
-docker run --rm -p 3000:3000 data-sense-pro
+docker build -t meteo-orpin .
+docker run --rm -p 3000:3000 meteo-orpin
 # http://localhost:3000
 ```
 

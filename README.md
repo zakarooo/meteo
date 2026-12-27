@@ -1,4 +1,4 @@
-# Data Sense Pro
+# Météo Orpin
 
 Poste d'analyse météorologique professionnel : une application de travail en thème sombre (bleu nuit / anthracite) pour explorer des séries météorologiques, visualiser des prévisions, cartographier une localisation, suivre des écarts statistiques et exporter des rapports.
 
@@ -46,7 +46,7 @@ npm run lint       # ESLint 9 (config Next 16)
 npm test           # Vitest : statistiques, séries, dates, rapport, schémas, rate limit, routes API
 ```
 
-Docker : `docker build -t data-sense-pro . && docker run -p 3000:3000 data-sense-pro`. Voir `DEPLOYMENT_GUIDE.md`.
+Docker : `docker build -t meteo-orpin . && docker run -p 3000:3000 meteo-orpin`. Voir `DEPLOYMENT_GUIDE.md`.
 
 ## Architecture
 

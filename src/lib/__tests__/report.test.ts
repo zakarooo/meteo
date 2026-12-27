@@ -32,7 +32,7 @@ describe("generateReportHtml", () => {
 
   it("décrit explicitement ce qui n'est pas fait et les limites", () => {
     const html = generateReportHtml(makeWeatherData());
-    expect(html).toContain("Ce que Data Sense Pro ne fait pas");
+    expect(html).toContain("Ce que Météo Orpin ne fait pas");
     expect(html).toContain("ne produit aucun modèle prédictif");
     expect(html).toContain("Limites d'utilisation");
     expect(html).toContain("Traçabilité");
