@@ -118,7 +118,7 @@ La vérification appelle la Previous Runs API (valeurs `*_previous_day{1,2,3}`) 
 
 - `npm run typecheck` (`tsc --noEmit`) : 0 erreur ; erreurs TypeScript bloquantes au build
 - `npm run lint` (ESLint 9 + config Next 16) : 0 erreur, 0 warning
-- `npm test` (Vitest) : 121 tests (11 fichiers) — logique météo, analyse, séries, dates/fuseaux, rapport HTML, schémas zod, rate limit, connecteurs et normalisation multi-modèles, métriques d'évaluation (MAE/RMSE/biais), qualité de l'air (barème EAQI), ensemble (quantiles, seuil minimal), alertes NWS (tri, hors couverture), routes API (dont `/models`, `/verification`, `/air-quality`, `/ensemble`, `/alerts`, réponses invalides, nouvelle tentative)
+- `npm test` (Vitest) : 123 tests (11 fichiers) — logique météo, analyse, séries, dates/fuseaux, rapport HTML, schémas zod, rate limit, connecteurs et normalisation multi-modèles, métriques d'évaluation (MAE/RMSE/biais), qualité de l'air (barème EAQI), ensemble (quantiles, seuil minimal), alertes NWS (tri, hors couverture), routes API (dont `/models`, `/verification`, `/air-quality`, `/ensemble`, `/alerts`, réponses invalides, nouvelle tentative, borne UTC de l'archive historique)
 - `npm run build` : OK ; `npm audit` : 0 vulnérabilité
 - CI GitHub Actions (`.github/workflows/ci.yml`) : install → typecheck → lint → test → build sur `push` / `pull_request`
 
