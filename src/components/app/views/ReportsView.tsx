@@ -35,12 +35,14 @@ const COMPUTED = [
   "Écarts statistiques par seuils k·σ par rapport à la moyenne de la période",
   "Agrégation mensuelle : moyennes, cumuls, extrêmes et nombre de jours",
   "Contrôle de complétude : comptage des valeurs manquantes",
+  "Évaluation de prévisions passées (Previous Runs API d'Open-Meteo, J+1 à J+3) contre la réanalyse ERA5 : biais, MAE, RMSE par modèle et par échéance",
 ]
 
 const NOT_COMPUTED = [
   "Aucun modèle prédictif ni apprentissage automatique : les prévisions affichées sont celles d'Open-Meteo, reproduites telles quelles",
   "Aucun intervalle de confiance, aucune probabilité calibrée ni bande d'incertitude",
   "Aucune inférence bayésienne, validation croisée ou corrélation spatiale",
+  "Aucune observation de station : l'évaluation compare les prévisions à la réanalyse ERA5, pas à des mesures in situ",
   "Aucune désaisonnalisation : la tendance linéaire dépend de la fenêtre choisie",
   "Aucune alerte météorologique officielle : les écarts σ sont des signaux statistiques",
 ]
@@ -119,9 +121,9 @@ export function ReportsView({
               </button>
             </div>
             <p className="border-t border-border/60 px-4 py-2.5 text-[11px] leading-relaxed text-muted-foreground">
-              Rapport HTML : KPI, dispersion, écarts statistiques, prévisions, méthodologie et
-              limites. CSV : une ligne par jour (historique et prévision), colonnes en °C, mm, km/h
-              et %, séparateur virgule, point décimal.
+              Rapport HTML : KPI, dispersion, écarts statistiques, prévisions, méthodologie,
+              provenance et limites. CSV : une ligne par jour (historique et prévision), colonnes en
+              °C, mm, km/h et %, source et modèle (best_match), séparateur virgule, point décimal.
             </p>
           </Panel>
 
@@ -198,8 +200,22 @@ export function ReportsView({
                     : "—"
                 }
               />
-              <KeyValue label="Archive" value="Open-Meteo Archive (ERA5)" />
-              <KeyValue label="Prévisions" value="Open-Meteo Forecast" />
+              <KeyValue label="Archive" value={data.provenance?.archiveProduct ?? "Open-Meteo Archive (ERA5)"} />
+              <KeyValue label="Prévisions" value={data.provenance?.forecastProduct ?? "Open-Meteo Forecast"} />
+              <KeyValue label="Modèle (sélection)" value={data.provenance?.modelSelection ?? "best_match"} />
+              <KeyValue
+                label="Données récupérées le"
+                value={
+                  data.provenance?.retrievedAt
+                    ? new Date(data.provenance.retrievedAt).toLocaleString("fr-FR", {
+                        day: "2-digit",
+                        month: "2-digit",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })
+                    : "—"
+                }
+              />
               <KeyValue label="Dernière actualisation" value={lastUpdatedLabel} />
             </dl>
           </Panel>

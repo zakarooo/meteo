@@ -282,6 +282,23 @@ export function OverviewView({ data, onNavigate }: OverviewViewProps) {
               label="Horizon de prévision"
               value={daily?.time.length ? `${daily.time.length} jours (Open-Meteo)` : "—"}
             />
+            <KeyValue
+              label="Prévision par défaut"
+              value={`${data.provenance?.modelSelection ?? "best_match"} · ${data.provenance?.provider ?? "Open-Meteo"}`}
+            />
+            <KeyValue
+              label="Données récupérées le"
+              value={
+                data.provenance?.retrievedAt
+                  ? new Date(data.provenance.retrievedAt).toLocaleString("fr-FR", {
+                      day: "2-digit",
+                      month: "2-digit",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })
+                  : "—"
+              }
+            />
           </dl>
         </Panel>
 
@@ -339,8 +356,10 @@ export function OverviewView({ data, onNavigate }: OverviewViewProps) {
               </p>
               <p className="mt-2">
                 <span className="font-medium text-foreground">Prévisions :</span> fournies telles
-                quelles par Open-Meteo (horizon 10 jours). Aucune incertitude n&apos;est calculée
-                par l&apos;application.
+                quelles par Open-Meteo (sélection automatique best_match, horizon 10 jours). Aucune
+                incertitude n&apos;est calculée par l&apos;application. La vue « Modèles &amp;
+                évaluation » compare quatre modèles et mesure les erreurs passées face à la
+                réanalyse ERA5.
               </p>
             </div>
           </div>

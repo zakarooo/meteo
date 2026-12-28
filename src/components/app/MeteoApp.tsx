@@ -24,6 +24,10 @@ const ForecastView = dynamic(
   () => import("@/components/app/views/ForecastView").then((m) => m.ForecastView),
   { ssr: false, loading: viewLoader },
 )
+const ModelsView = dynamic(
+  () => import("@/components/app/views/ModelsView").then((m) => m.ModelsView),
+  { ssr: false, loading: viewLoader },
+)
 const HistoryView = dynamic(
   () => import("@/components/app/views/HistoryView").then((m) => m.HistoryView),
   { ssr: false, loading: viewLoader },
@@ -47,6 +51,8 @@ import type { HistoricalData, TimeRange } from "@/lib/weather"
 const SAVED_KEY = "meteo:saved"
 const PREFS_KEY = "meteo:prefs:v1"
 const MAX_SAVED = 8
+/** Au-delà de 2 h sans actualisation, les prévisions affichées sont signalées comme périmées. */
+const STALE_AFTER_MS = 2 * 60 * 60 * 1000
 const VALID_RANGES: TimeRange[] = ["24h", "7j", "30j", "90j", "tout"]
 const DEFAULT_CITY = "Antananarivo"
 
@@ -69,6 +75,7 @@ export default function MeteoApp() {
   const [saved, setSaved] = useState<SavedEntry[]>([])
   const [savedLoaded, setSavedLoaded] = useState(false)
   const [comparison, setComparison] = useState<ComparisonState>(EMPTY_COMPARISON)
+  const [stale, setStale] = useState(false)
   const autoLoadedRef = useRef(false)
 
   /* ---- Initialisation côté client (dates locales, préférences, analyses récentes) ---- */
@@ -172,6 +179,7 @@ export default function MeteoApp() {
         endDate: req.endDate,
       })
       setComparison(EMPTY_COMPARISON)
+      setStale(false)
     },
     [addSaved],
   )
@@ -190,6 +198,14 @@ export default function MeteoApp() {
     if (!startDate || !endDate) return
     void runAnalysis({ city, startDate, endDate })
   }, [city, startDate, endDate, runAnalysis])
+
+  // Péremption des données : bascule l'état à « périmé » STALE_AFTER_MS après la dernière actualisation.
+  useEffect(() => {
+    if (!lastUpdated) return
+    const remaining = Math.max(0, STALE_AFTER_MS - (Date.now() - lastUpdated))
+    const timer = window.setTimeout(() => setStale(true), remaining)
+    return () => window.clearTimeout(timer)
+  }, [lastUpdated])
 
   // Chargement initial automatique : la vue d'ensemble est exploitable dès l'ouverture.
   useEffect(() => {
@@ -306,6 +322,7 @@ export default function MeteoApp() {
           loadingText={loadingText}
           error={error}
           lastUpdated={lastUpdated}
+          stale={stale}
           city={city}
           onCityChange={setCity}
           startDate={startDate}
@@ -402,7 +419,10 @@ export default function MeteoApp() {
                   onRetryCompare={retryComparison}
                 />
               ) : null}
-              {view === "forecast" ? <ForecastView data={weatherData} /> : null}
+              {view === "forecast" ? (
+                <ForecastView data={weatherData} onOpenModels={() => setView("models")} />
+              ) : null}
+              {view === "models" ? <ModelsView data={weatherData} /> : null}
               {view === "history" ? <HistoryView data={weatherData} /> : null}
               {view === "map" ? <MapView data={weatherData} /> : null}
               {view === "anomalies" ? <AnomaliesView data={weatherData} /> : null}

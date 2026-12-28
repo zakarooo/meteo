@@ -10,6 +10,8 @@ export interface TopBarProps {
   loadingText: string
   error: string | null
   lastUpdated: number | null
+  /** true lorsque la dernière actualisation dépasse le seuil de péremption (2 h) */
+  stale?: boolean
   city: string
   onCityChange: (value: string) => void
   startDate: string
@@ -40,6 +42,7 @@ export function TopBar({
   loadingText,
   error,
   lastUpdated,
+  stale = false,
   city,
   onCityChange,
   startDate,
@@ -48,13 +51,23 @@ export function TopBar({
   onEndDateChange,
   onSubmit,
 }: TopBarProps) {
-  const status: { tone: Tone; label: string } = loading
-    ? { tone: "info", label: "Chargement…" }
+  const status: { tone: Tone; label: string; title: string } = loading
+    ? { tone: "info", label: "Chargement…", title: "Analyse en cours" }
     : error
-      ? { tone: "critical", label: "Erreur de données" }
+      ? { tone: "critical", label: "Erreur de données", title: "La dernière requête a échoué" }
       : data
-        ? { tone: "ok", label: "Données à jour" }
-        : { tone: "neutral", label: "Aucune donnée" }
+        ? stale
+          ? {
+              tone: "warn",
+              label: "Données périmées",
+              title: "Dernière actualisation il y a plus de 2 h : relancez l'analyse",
+            }
+          : {
+              tone: "ok",
+              label: "Données à jour",
+              title: "Données actualisées il y a moins de 2 h",
+            }
+        : { tone: "neutral", label: "Aucune donnée", title: "Aucune analyse chargée" }
 
   const locationLabel = data
     ? `${data.city}${data.country ? `, ${data.country}` : ""}`
@@ -97,7 +110,9 @@ export function TopBar({
               )}
             </span>
           </span>
-          <Tag tone={status.tone}>{status.label}</Tag>
+          <Tag tone={status.tone} className="cursor-default" >
+            <span title={status.title}>{status.label}</span>
+          </Tag>
         </div>
       </div>
 
