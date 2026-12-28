@@ -4,6 +4,7 @@ import { GET as healthGET } from "@/app/api/route";
 import { GET as forecastGET } from "@/app/api/weather/forecast/route";
 import { GET as historicalGET } from "@/app/api/weather/historical/route";
 import { GET as geocodingGET } from "@/app/api/weather/geocoding/route";
+import { todayUtcIso } from "@/lib/schemas";
 import { forecastPayload, historicalPayload } from "./fixtures";
 
 let ipCounter = 0;
@@ -155,6 +156,31 @@ describe("GET /api/weather/historical", () => {
     expect(url.searchParams.get("end_date")).toBe("2025-01-05");
     expect(url.searchParams.get("timezone")).toBe("auto");
     expect((initArg as { next?: { revalidate?: number } }).next?.revalidate).toBe(3600);
+  });
+
+  it("borne end_date à la date UTC courante (client en avance sur UTC)", async () => {
+    const today = todayUtcIso();
+    const dayMs = 86_400_000;
+    const tomorrow = new Date(Date.parse(`${today}T00:00:00Z`) + dayMs).toISOString().slice(0, 10);
+    const start = new Date(Date.parse(`${today}T00:00:00Z`) - 2 * dayMs).toISOString().slice(0, 10);
+    fetchMock.mockResolvedValue(jsonResponse(historicalPayload()));
+
+    const res = await historicalGET(req(`${base}&start_date=${start}&end_date=${tomorrow}`));
+
+    expect(res.status).toBe(200);
+    const url = fetchMock.mock.calls[0][0] as URL;
+    expect(url.searchParams.get("start_date")).toBe(start);
+    expect(url.searchParams.get("end_date")).toBe(today);
+  });
+
+  it("400 si start_date est postérieure à la dernière date d'archive disponible (UTC)", async () => {
+    const today = todayUtcIso();
+    const dayMs = 86_400_000;
+    const tomorrow = new Date(Date.parse(`${today}T00:00:00Z`) + dayMs).toISOString().slice(0, 10);
+    const res = await historicalGET(req(`${base}&start_date=${tomorrow}&end_date=${tomorrow}`));
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toContain("date UTC");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 
