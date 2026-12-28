@@ -28,6 +28,10 @@ const ModelsView = dynamic(
   () => import("@/components/app/views/ModelsView").then((m) => m.ModelsView),
   { ssr: false, loading: viewLoader },
 )
+const AirQualityView = dynamic(
+  () => import("@/components/app/views/AirQualityView").then((m) => m.AirQualityView),
+  { ssr: false, loading: viewLoader },
+)
 const HistoryView = dynamic(
   () => import("@/components/app/views/HistoryView").then((m) => m.HistoryView),
   { ssr: false, loading: viewLoader },
@@ -423,6 +427,7 @@ export default function MeteoApp() {
                 <ForecastView data={weatherData} onOpenModels={() => setView("models")} />
               ) : null}
               {view === "models" ? <ModelsView data={weatherData} /> : null}
+              {view === "air" ? <AirQualityView data={weatherData} /> : null}
               {view === "history" ? <HistoryView data={weatherData} /> : null}
               {view === "map" ? <MapView data={weatherData} /> : null}
               {view === "anomalies" ? <AnomaliesView data={weatherData} /> : null}

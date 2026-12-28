@@ -73,6 +73,26 @@ export function isKnownModelId(id: string): boolean {
   return OPEN_METEO_MODELS.some((model) => model.id === id)
 }
 
+/** Modèle d'ensemble retenu pour la dispersion probabiliste fournie par Open-Meteo. */
+export const OPEN_METEO_ENSEMBLE_MODEL = {
+  id: "ecmwf_ifs025",
+  label: "ECMWF IFS — ensemble",
+  docsUrl: "https://open-meteo.com/en/docs/ensemble-api",
+  /** 50 membres (+ 1 contrôle) observés le 28/12/2026 sur ensemble-api.open-meteo.com */
+  members: 50,
+} as const
+
+/** API Qualité de l'air d'Open-Meteo (CAMS Europe / global). */
+export const OPEN_METEO_AIR_QUALITY = {
+  id: "open-meteo-air-quality",
+  name: "Open-Meteo Air Quality API (CAMS)",
+  docsUrl: "https://open-meteo.com/en/docs/air-quality-api",
+  licence:
+    "Données CAMS / Open-Meteo sous licence CC BY 4.0 — attribution CAMS ENSEMBLE et Open-Meteo requise.",
+  attribution:
+    "CAMS European / global (Copernicus) via Open-Meteo.com — données indicatives, sans valeur réglementaire.",
+} as const
+
 export const OPEN_METEO_PROVIDER = {
   id: "open-meteo",
   name: "Open-Meteo",
