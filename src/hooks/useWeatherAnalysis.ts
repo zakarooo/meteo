@@ -113,6 +113,15 @@ export function useWeatherAnalysis(
           longitude: location.longitude,
           timezone: location.timezone,
           elevation: location.elevation,
+          provenance: {
+            provider: "Open-Meteo",
+            forecastProduct: "Forecast API (10 jours)",
+            archiveProduct: "Archive API (réanalyse ERA5 / ERA5-Land)",
+            modelSelection: "best_match",
+            retrievedAt: new Date().toISOString(),
+            licence: "Données CC BY 4.0 — attribution Open-Meteo",
+            attribution: "Open-Meteo.com",
+          },
           historical,
           forecast,
         })

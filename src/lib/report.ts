@@ -16,6 +16,11 @@ function escapeHtml(value: unknown): string {
     .replace(/'/g, "&#39;")
 }
 
+/** Formate un nombre ou renvoie « N/A » : aucune valeur manquante n'est remplacée par zéro. */
+function fmtOrNA(value: number | null | undefined, digits: number): string {
+  return typeof value === "number" && !Number.isNaN(value) ? value.toFixed(digits) : "N/A"
+}
+
 export function generateReportHtml(weatherData: WeatherData): string {
   const hist = weatherData.historical?.daily
   const fore = weatherData.forecast?.daily
@@ -26,7 +31,7 @@ export function generateReportHtml(weatherData: WeatherData): string {
   const stability = computeStability(weatherData.historical)
   const anomalies = detectAnomalies(weatherData.historical)
   const days = hist.time.length || 1
-  const rainPerDay = stats.totalRain / days
+  const rainPerDay = stats.totalRain != null ? stats.totalRain / days : null
   const safeCity = escapeHtml(weatherData.city)
   const safeCountry = escapeHtml(weatherData.country)
   const reportDate = new Date().toLocaleDateString("fr-FR", {
@@ -34,10 +39,20 @@ export function generateReportHtml(weatherData: WeatherData): string {
     month: "2-digit",
     year: "numeric",
   })
-  const avgTemp = stats.avgTemp.toFixed(1)
-  const totalRain = stats.totalRain.toFixed(1)
-  const maxWind = stats.maxWind.toFixed(1)
-  const avgHumidity = stats.avgHumidity?.toFixed(0) ?? "N/A"
+  const avgTemp = fmtOrNA(stats.avgTemp, 1)
+  const totalRain = fmtOrNA(stats.totalRain, 1)
+  const maxWind = fmtOrNA(stats.maxWind, 1)
+  const avgHumidity = stats.avgHumidity != null ? stats.avgHumidity.toFixed(0) : "N/A"
+  const provenance = weatherData.provenance
+  const retrievedAtLabel = provenance?.retrievedAt
+    ? new Date(provenance.retrievedAt).toLocaleString("fr-FR", {
+        dateStyle: "medium",
+        timeStyle: "short",
+      })
+    : null
+  const provenanceLine = provenance
+    ? `Source : ${escapeHtml(provenance.provider)} · Prévisions : ${escapeHtml(provenance.forecastProduct)} · Modèle : ${escapeHtml(provenance.modelSelection)} · Récupéré le ${escapeHtml(retrievedAtLabel ?? "—")}`
+    : "Source : Open-Meteo · Modèle : best_match"
 
   const anomalyRows = anomalies.length
     ? anomalies
@@ -174,6 +189,7 @@ export function generateReportHtml(weatherData: WeatherData): string {
             <div class="location">${safeCity}, ${safeCountry}</div>
             <div class="date">Date du rapport : ${reportDate}</div>
             <div class="date" style="margin-top:6px; font-size:13px;">Coordonnées : ${weatherData.latitude.toFixed(4)}°, ${weatherData.longitude.toFixed(4)}°</div>
+            <div class="date" style="margin-top:4px; font-size:12px;">${provenanceLine}</div>
         </header>
 
         <div class="content">
@@ -201,9 +217,13 @@ export function generateReportHtml(weatherData: WeatherData): string {
                         <div class="confidence-score">σ = ${stability.std.toFixed(2)}°C</div>
                     </div>
                     <div class="confidence-text">
-                        <p><strong>Températures :</strong> sur la période du ${stats.periodStart} au ${stats.periodEnd} (${days} jours), la température moyenne est de <strong>${avgTemp}°C</strong> et l'écart-type de <strong>${stability.std.toFixed(2)}°C</strong>. L'écart-type mesure la dispersion des températures passées : ce n'est pas une incertitude de prévision.</p>
-                        <p><strong>Précipitations :</strong> cumul de <strong>${totalRain} mm</strong> sur la période, soit une moyenne de <strong>${rainPerDay.toFixed(1)} mm/jour</strong>.</p>
-                        <p><strong>Prévisions :</strong> les prévisions à 10 jours présentées dans ce rapport sont fournies telles quelles par l'API Open-Meteo. Elles ne sont pas produites par Météo Orpin et leur incertitude augmente avec l'horizon.</p>
+                        <p><strong>Températures :</strong> ${stats.avgTemp != null
+                          ? `sur la période du ${stats.periodStart} au ${stats.periodEnd} (${days} jours), la température moyenne est de <strong>${avgTemp}°C</strong> et l'écart-type de <strong>${stability.std.toFixed(2)}°C</strong>.`
+                          : "aucune température moyenne journalière valide n'est disponible sur la période."} L'écart-type mesure la dispersion des températures passées : ce n'est pas une incertitude de prévision.</p>
+                        <p><strong>Précipitations :</strong> ${stats.totalRain != null && rainPerDay != null
+                          ? `cumul de <strong>${totalRain} mm</strong> sur la période, soit une moyenne de <strong>${rainPerDay.toFixed(1)} mm/jour</strong>.`
+                          : "aucune valeur de précipitation valide n'est disponible sur la période."}</p>
+                        <p><strong>Prévisions :</strong> les prévisions à 10 jours présentées dans ce rapport sont fournies telles quelles par l'API Open-Meteo (sélection automatique <em>best_match</em>, qui combine DWD ICON, NOAA GFS, ECMWF IFS et des modèles régionaux). Elles ne sont pas produites par Météo Orpin et leur incertitude augmente avec l'horizon.</p>
                     </div>
                 </div>
             </div>
@@ -246,22 +266,24 @@ export function generateReportHtml(weatherData: WeatherData): string {
             <div class="section">
                 <div class="section-title"><div class="section-number">5</div><span>Méthodologie & Limites</span></div>
                 <div class="methodology-text">
-                    <p><strong>Sources de données :</strong> Ce rapport utilise l'API publique <em>Open-Meteo</em> : l'archive de réanalyse (ERA5 / ERA5-Land, grille d'environ 9 à 25 km) pour l'historique et l'API de prévision (10 jours) pour les prévisions. Les dates et heures sont celles fournies par Open-Meteo dans le fuseau horaire de la localisation.</p>
+                    <p><strong>Sources de données :</strong> Ce rapport utilise l'API publique <em>Open-Meteo</em> : l'archive de réanalyse (ERA5 / ERA5-Land, grille d'environ 9 à 25 km) pour l'historique et l'API de prévision (10 jours, sélection automatique <em>best_match</em> : DWD ICON, NOAA GFS, ECMWF IFS et modèles régionaux) pour les prévisions. Les dates et heures sont celles fournies par Open-Meteo dans le fuseau horaire de la localisation.</p>
                     <p><strong>Ce qui est réellement calculé par Météo Orpin :</strong></p>
                     <ul class="key-points">
-                        <li>Moyenne, écart-type (diviseur N) et variance des séries historiques</li>
+                        <li>Moyenne, médiane, écart-type (diviseur N) et variance des séries historiques</li>
                         <li>Moyenne mobile simple (fenêtres de 6 heures ou 7 jours)</li>
-                        <li>Régression linéaire par moindres carrés ordinaires (pente et R²) sur les températures</li>
+                        <li>Régression linéaire par moindres carrés ordinaires (pente et R²) sur les températures, à leur position réelle dans le temps</li>
                         <li>Seuils statistiques simples pour signaler des écarts à la moyenne de la période</li>
                         <li>Plage descriptive ±σ autour des températures historiques</li>
+                        <li>Évaluation de prévisions passées (vue « Modèles & évaluation ») : valeurs prédites à J+1, J+2 et J+3 par la Previous Runs API d'Open-Meteo, comparées à la réanalyse ERA5 de l'archive — biais, MAE et RMSE</li>
                     </ul>
-                    <p><strong>Ce que Météo Orpin ne fait pas :</strong> l'application ne produit aucun modèle prédictif, n'entraîne aucun algorithme et n'évalue aucune prévision. Les prévisions affichées sont celles d'Open-Meteo, reproduites sans modification. Il n'y a ni apprentissage automatique, ni validation croisée, ni calcul d'intervalle de confiance.</p>
+                    <p><strong>Ce que Météo Orpin ne fait pas :</strong> l'application ne produit aucun modèle prédictif et n'entraîne aucun algorithme. Les prévisions affichées sont celles des modèles d'Open-Meteo, reproduites sans modification ; l'évaluation compare des prévisions passées à une réanalyse (pas à des observations de station). Il n'y a ni apprentissage automatique, ni validation croisée, ni calcul d'intervalle de confiance ou de probabilité calibrée.</p>
                     <div class="methodology-box">
                         <strong>Limites d'utilisation :</strong>
                         <ul class="key-points" style="margin-top:10px;">
                             <li>Les valeurs historiques sont des données de réanalyse, pas des mesures de station locale</li>
                             <li>Les prévisions proviennent d'un tiers et leur incertitude augmente fortement avec l'horizon (au-delà de 5 à 7 jours)</li>
                             <li>Les écarts signalés sont calculés par rapport à la moyenne de la période sélectionnée, sans référence saisonnière : ils ne constituent pas une détection d'anomalie climatique</li>
+                            <li>Les métriques d'évaluation comparent les prévisions à une réanalyse, pas à des mesures de station ; l'échantillon (7 jours) est indicatif et aucun classement de modèles n'est établi</li>
                             <li>La tendance linéaire dépend fortement de la fenêtre choisie et n'est pas désaisonnalisée</li>
                             <li>Ce rapport est un outil de lecture de données publiques et ne remplace pas une expertise météorologique professionnelle</li>
                         </ul>
@@ -276,8 +298,8 @@ export function generateReportHtml(weatherData: WeatherData): string {
                     <div class="institutional-box">
                         <strong>Transparence et reproductibilité :</strong>
                         <ul class="key-points" style="margin-top:10px;">
-                            <li><strong>Sources :</strong> toutes les données proviennent d'Open-Meteo, API publique et documentée</li>
-                            <li><strong>Traçabilité :</strong> période analysée, coordonnées et date de génération sont indiquées dans ce rapport</li>
+                            <li><strong>Sources :</strong> toutes les données proviennent d'Open-Meteo, API publique et documentée (données sous licence CC BY 4.0, attribution Open-Meteo et fournisseurs de modèles)</li>
+                            <li><strong>Traçabilité :</strong> période analysée, coordonnées, produit, sélection de modèle et date de récupération sont indiqués dans ce rapport</li>
                             <li><strong>Reproductibilité :</strong> les calculs sont implémentés dans <code>src/lib/weather.ts</code> et peuvent être rejoués sur d'autres localisations ou périodes</li>
                             <li><strong>Code source :</strong> le dépôt du projet documente les fonctions utilisées et leurs limites</li>
                         </ul>

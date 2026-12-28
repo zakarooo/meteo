@@ -2,11 +2,10 @@ import { formatWallDate } from "@/lib/dates"
 import {
   buildDailyPoints,
   buildHourlyPoints,
-  linearRegression,
+  linearTrendIndexed,
   mean,
   median,
   movingAverage,
-  rSquared,
   sliceDailyPoints,
   sliceHourlyPoints,
   std,
@@ -14,7 +13,6 @@ import {
   type ChartPoint,
   type HistoricalData,
   type TimeRange,
-  type TrendResult,
   type WeatherData,
 } from "@/lib/weather"
 
@@ -169,21 +167,19 @@ export function buildSeriesRows(
   return rows
 }
 
-/** Ajoute la tendance linéaire (OLS, historique seul) et la moyenne mobile à des lignes de graphique. */
+/** Ajoute la tendance linéaire (OLS, historique seul, indices réels) et la moyenne mobile à des lignes de graphique. */
 export function addTrendAndMovingAverage(rows: SeriesRow[], window: number): SeriesRow[] {
   const histRows = rows.filter((r) => !r.isForecast)
-  const values = histRows
-    .map((r) => r.hist)
-    .filter((v): v is number => typeof v === "number" && !Number.isNaN(v))
-  const reg: TrendResult = linearRegression(values)
+  // La position réelle des jours est conservée (un jour manquant reste un trou, pas un rang supprimé).
+  const trend = linearTrendIndexed(histRows.map((r) => r.hist))
 
   const trendByKey = new Map<string, number>()
-  let rank = 0
-  for (const row of histRows) {
-    if (row.hist != null) {
-      trendByKey.set(row.key, reg.intercept + reg.slope * rank)
-      rank += 1
-    }
+  if (trend) {
+    histRows.forEach((row, index) => {
+      if (row.hist != null) {
+        trendByKey.set(row.key, trend.intercept + trend.slope * index)
+      }
+    })
   }
 
   const ma = movingAverage(
@@ -235,22 +231,22 @@ export interface TrendSummary {
   delta: number
 }
 
-/** Tendance linéaire (moindres carrés ordinaires) + R² calculés sur les seules observations historiques. */
+/** Tendance linéaire (moindres carrés ordinaires) + R² calculés sur les seules observations historiques, à leur position réelle dans le temps. */
 export function historicalTrend(
   points: ChartPoint[],
   variable: VariableKey,
 ): TrendSummary {
-  const values = points
-    .filter((p) => !p.isForecast)
-    .map((p) => valueOf(p, variable))
-    .filter((v): v is number => v != null)
-  const reg = linearRegression(values)
+  const hist = points.filter((p) => !p.isForecast)
+  const series = hist.map((p) => valueOf(p, variable))
+  const trend = linearTrendIndexed(series)
+  const n = series.filter((v) => v != null).length
+  if (!trend) return { n, slope: 0, intercept: 0, r2: 0, delta: 0 }
   return {
-    n: values.length,
-    slope: reg.slope,
-    intercept: reg.intercept,
-    r2: rSquared(values, reg),
-    delta: values.length >= 2 ? reg.slope * (values.length - 1) : 0,
+    n: trend.n,
+    slope: trend.slope,
+    intercept: trend.intercept,
+    r2: trend.r2,
+    delta: trend.slope * trend.span,
   }
 }
 
@@ -348,7 +344,7 @@ function csvValue(value: number | null): string {
   return value == null || Number.isNaN(value) ? "" : String(Number(value.toFixed(2)))
 }
 
-/** Export CSV des données journalières (historique + prévision), séparateur virgule, point décimal. */
+/** Export CSV des données journalières (historique + prévision), séparateur virgule, point décimal, avec provenance. */
 export function dailyCsv(weatherData: WeatherData): string {
   const header = [
     "date",
@@ -360,7 +356,13 @@ export function dailyCsv(weatherData: WeatherData): string {
     "vent_max_kmh",
     "humidite_pct",
     "code_temps",
+    "source",
+    "modele",
+    "recupere_le",
   ]
+  const source = weatherData.provenance?.provider ?? "Open-Meteo"
+  const model = weatherData.provenance?.modelSelection ?? "best_match"
+  const retrievedAt = weatherData.provenance?.retrievedAt ?? ""
   const lines = buildDailyPoints(weatherData).map((p) =>
     [
       p.key,
@@ -372,6 +374,9 @@ export function dailyCsv(weatherData: WeatherData): string {
       csvValue(p.wind),
       csvValue(p.humidity),
       p.weathercode != null ? String(p.weathercode) : "",
+      source,
+      model,
+      retrievedAt,
     ].join(","),
   )
   return [header.join(","), ...lines].join("\n")
