@@ -199,10 +199,54 @@ describe("agrégation et qualité", () => {
     const csv = dailyCsv(makeWeatherData());
     const lines = csv.split("\n");
     expect(lines[0]).toBe(
-      "date,type,temperature_moyenne_C,temperature_min_C,temperature_max_C,precipitations_mm,vent_max_kmh,humidite_pct,code_temps",
+      "date,type,temperature_moyenne_C,temperature_min_C,temperature_max_C,precipitations_mm,vent_max_kmh,humidite_pct,code_temps,source,modele,recupere_le",
     );
     expect(lines).toHaveLength(9);
     expect(lines[1].startsWith("2026-12-20,historique,")).toBe(true);
     expect(lines.some((l) => l.startsWith("2026-12-27,prevision,"))).toBe(true);
+    // Provenance par défaut si absente : jamais de secret ni de valeur inventée
+    expect(lines[1].endsWith(",Open-Meteo,best_match,")).toBe(true);
+  });
+
+  it("dailyCsv reprend la provenance des données lorsqu'elle est fournie", () => {
+    const wd = makeWeatherData({
+      provenance: {
+        provider: "Open-Meteo",
+        forecastProduct: "Forecast API (10 jours)",
+        archiveProduct: "Archive API (réanalyse ERA5)",
+        modelSelection: "best_match",
+        retrievedAt: "2026-12-28T10:00:00.000Z",
+        licence: "CC BY 4.0",
+        attribution: "Open-Meteo.com",
+      },
+    });
+    const lines = dailyCsv(wd).split("\n");
+    expect(lines[1].endsWith(",Open-Meteo,best_match,2026-12-28T10:00:00.000Z")).toBe(true);
+  });
+
+  it("kpiStats et tendance ne remplacent jamais une série manquante par zéro", async () => {
+    const { kpiStats, linearTrendIndexed } = await import("@/lib/weather");
+    const wd = makeWeatherData();
+    const d = wd.historical!.daily;
+    d.temperature_2m_mean = [null as unknown as number, null as unknown as number];
+    d.precipitation_sum = [null as unknown as number, null as unknown as number];
+    d.wind_speed_10m_max = [null as unknown as number, null as unknown as number];
+    d.relative_humidity_2m_mean = [null as unknown as number, null as unknown as number];
+    d.time = ["2026-12-20", "2026-12-21"];
+    const stats = kpiStats(wd)!;
+    expect(stats.avgTemp).toBeNull();
+    expect(stats.totalRain).toBeNull();
+    expect(stats.maxWind).toBeNull();
+    expect(stats.avgHumidity).toBeNull();
+    expect(stats.trendDelta).toBeNull();
+
+    // Tendance indexée : un jour manquant au milieu ne décale pas les suivants
+    const trend = linearTrendIndexed([0, null, 2, null, 4]);
+    expect(trend).not.toBeNull();
+    expect(trend?.n).toBe(3);
+    expect(trend?.slope).toBeCloseTo(1, 10);
+    expect(trend?.span).toBe(4);
+    expect(trend?.r2).toBeCloseTo(1, 10);
+    expect(linearTrendIndexed([1, null, null])).toBeNull();
   });
 });
