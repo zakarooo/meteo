@@ -59,6 +59,19 @@ export interface ForecastData {
   }
 }
 
+/** Provenance des données chargées (affichée dans l'UI, le rapport et le CSV). */
+export interface DataProvenance {
+  provider: string
+  forecastProduct: string
+  archiveProduct: string
+  /** Sélection de modèle demandée à Open-Meteo (ex. "best_match") */
+  modelSelection: string
+  /** Horodatage ISO de la récupération côté serveur/navigateur */
+  retrievedAt: string
+  licence: string
+  attribution: string
+}
+
 export interface WeatherData {
   city: string
   country: string
@@ -66,6 +79,7 @@ export interface WeatherData {
   longitude: number
   timezone?: string
   elevation?: number
+  provenance?: DataProvenance
   historical: HistoricalData | null
   forecast: ForecastData | null
 }
@@ -181,6 +195,59 @@ export interface TrendResult {
   intercept: number
 }
 
+export interface IndexedTrendResult extends TrendResult {
+  /** Nombre de valeurs valides utilisées */
+  n: number
+  /** Amplitude temporelle couverte (index du dernier point valide − index du premier) */
+  span: number
+  /** Coefficient de détermination R² (0 à 1) */
+  r2: number
+}
+
+/**
+ * Régression linéaire par moindres carrés sur une série indexée dans le temps,
+ * en conservant la position réelle des valeurs valides (les jours manquants
+ * ne sont ni supprimés ni remplacés). Retourne `null` si moins de 2 valeurs.
+ */
+export function linearTrendIndexed(
+  values: Array<number | null | undefined>,
+): IndexedTrendResult | null {
+  const points: Array<{ x: number; y: number }> = []
+  for (let i = 0; i < values.length; i++) {
+    const value = values[i]
+    if (typeof value === "number" && Number.isFinite(value)) points.push({ x: i, y: value })
+  }
+  const n = points.length
+  if (n < 2) return null
+
+  const xMean = points.reduce((sum, p) => sum + p.x, 0) / n
+  const yMean = points.reduce((sum, p) => sum + p.y, 0) / n
+  let numerator = 0
+  let denominator = 0
+  for (const p of points) {
+    numerator += (p.x - xMean) * (p.y - yMean)
+    denominator += Math.pow(p.x - xMean, 2)
+  }
+  if (denominator === 0) return null
+
+  const slope = numerator / denominator
+  const intercept = yMean - slope * xMean
+  let ssRes = 0
+  let ssTot = 0
+  for (const p of points) {
+    const predicted = intercept + slope * p.x
+    ssRes += Math.pow(p.y - predicted, 2)
+    ssTot += Math.pow(p.y - yMean, 2)
+  }
+  return {
+    slope,
+    intercept,
+    n,
+    span: points[n - 1].x - points[0].x,
+    r2: ssTot === 0 ? 0 : Math.max(0, 1 - ssRes / ssTot),
+  }
+}
+
 /** Régression linéaire par moindres carrés sur des valeurs indexées dans le temps */
 export function linearRegression(values: number[]): TrendResult {
   const clean: number[] = []
@@ -226,10 +293,13 @@ export interface StabilityResult {
  * ⚠️ Ce n'est PAS un indice de confiance de prévision : aucune prévision n'est évaluée ici.
  */
 export function computeStability(historical: HistoricalData | null): StabilityResult {
-  if (!historical?.daily?.temperature_2m_mean?.length) {
+  const valid = (historical?.daily?.temperature_2m_mean ?? []).filter(
+    (v): v is number => typeof v === 'number' && !Number.isNaN(v),
+  )
+  if (!valid.length) {
     return { std: 0, label: 'Indisponible', color: '#94a3b8', dispersion: 0 }
   }
-  const stdValue = std(historical.daily.temperature_2m_mean)
+  const stdValue = std(valid)
 
   let label: string
   let color: string
@@ -501,7 +571,14 @@ export function detectAnomalies(historical: HistoricalData | null): Anomaly[] {
     }
   }
 
-  return anomalies.slice(0, 6)
+  // Les écarts les plus significatifs d'abord (priorité), puis les plus récents.
+  const priorityOrder: Record<Anomaly["priority"], number> = { élevée: 0, moyenne: 1, faible: 2 }
+  return anomalies
+    .sort(
+      (a, b) =>
+        priorityOrder[a.priority] - priorityOrder[b.priority] || b.date.localeCompare(a.date),
+    )
+    .slice(0, 6)
 }
 
 export function kpiStats(weatherData: WeatherData | null) {
@@ -510,18 +587,23 @@ export function kpiStats(weatherData: WeatherData | null) {
   const n = d.time.length
   if (n === 0) return null
 
-  const cleanRain = d.precipitation_sum.filter((v) => typeof v === "number" && !Number.isNaN(v))
-  const cleanWind = d.wind_speed_10m_max.filter((v) => typeof v === "number" && !Number.isNaN(v))
-  const cleanTemp = d.temperature_2m_mean.filter((v) => typeof v === "number" && !Number.isNaN(v))
-  const trend = linearRegression(cleanTemp)
+  const isNum = (v: unknown): v is number => typeof v === "number" && !Number.isNaN(v)
+  const cleanRain = d.precipitation_sum.filter(isNum)
+  const cleanWind = d.wind_speed_10m_max.filter(isNum)
+  const cleanTemp = d.temperature_2m_mean.filter(isNum)
+  const cleanHumidity = (d.relative_humidity_2m_mean ?? []).filter(isNum)
+  const trend = linearTrendIndexed(d.temperature_2m_mean)
 
+  // Aucune agrégation n'est remplacée par 0 : une série vide donne `null` (non disponible).
   return {
-    avgTemp: mean(d.temperature_2m_mean),
-    avgHumidity: d.relative_humidity_2m_mean?.length ? mean(d.relative_humidity_2m_mean) : null,
-    totalRain: cleanRain.length ? cleanRain.reduce((a, b) => a + b, 0) : 0,
-    maxWind: cleanWind.length ? Math.max(...cleanWind) : 0,
-    trendSlope: trend.slope,
-    trendDelta: cleanTemp.length >= 2 ? trend.slope * (cleanTemp.length - 1) : 0,
+    avgTemp: cleanTemp.length ? mean(cleanTemp) : null,
+    avgHumidity: cleanHumidity.length ? mean(cleanHumidity) : null,
+    totalRain: cleanRain.length ? cleanRain.reduce((a, b) => a + b, 0) : null,
+    maxWind: cleanWind.length ? Math.max(...cleanWind) : null,
+    trendSlope: trend ? trend.slope : null,
+    trendDelta: trend ? trend.slope * trend.span : null,
+    trendN: trend ? trend.n : cleanTemp.length,
+    days: n,
     periodStart: d.time[0],
     periodEnd: d.time[n - 1],
   }
@@ -552,17 +634,44 @@ export function generateAnalysis(weatherData: WeatherData | null): string {
   if (!stats || !daily || daily.time.length === 0) return ''
 
   const n = daily.time.length
-  const cleanTemp = daily.temperature_2m_mean.filter((v) => typeof v === "number" && !Number.isNaN(v))
-  const trend = linearRegression(cleanTemp)
-  const r2 = rSquared(cleanTemp, trend)
+  const trend = linearTrendIndexed(daily.temperature_2m_mean)
   const stability = computeStability(weatherData?.historical ?? null)
-  const rainPerDay = stats.totalRain / n
-  const direction = trend.slope > 0 ? 'à la hausse' : trend.slope < 0 ? 'à la baisse' : 'stable'
 
-  return [
-    `Sur la période du ${stats.periodStart} au ${stats.periodEnd} (${n} jours), la température moyenne est de ${stats.avgTemp.toFixed(1)} °C, avec un écart-type de ${stability.std.toFixed(2)} °C.`,
-    `La tendance linéaire estimée sur la période est ${direction} (${stats.trendDelta >= 0 ? '+' : ''}${stats.trendDelta.toFixed(2)} °C sur la période, R² = ${r2.toFixed(2)}).`,
-    `Les précipitations cumulées atteignent ${stats.totalRain.toFixed(1)} mm, soit ${rainPerDay.toFixed(1)} mm par jour en moyenne.`,
-    `Ces indicateurs sont descriptifs et portent sur les données historiques Open-Meteo. Les prévisions affichées proviennent d'Open-Meteo et ne sont pas calculées par Météo Orpin.`,
-  ].join('\n\n')
+  const sentences: string[] = []
+
+  if (stats.avgTemp != null) {
+    sentences.push(
+      `Sur la période du ${stats.periodStart} au ${stats.periodEnd} (${n} jours), la température moyenne est de ${stats.avgTemp.toFixed(1)} °C, avec un écart-type de ${stability.std.toFixed(2)} °C.`,
+    )
+  } else {
+    sentences.push(
+      `Sur la période du ${stats.periodStart} au ${stats.periodEnd} (${n} jours), aucune température moyenne journalière valide n'est disponible.`,
+    )
+  }
+
+  if (trend && stats.trendDelta != null) {
+    const direction = trend.slope > 0 ? 'à la hausse' : trend.slope < 0 ? 'à la baisse' : 'stable'
+    sentences.push(
+      `La tendance linéaire estimée sur la période est ${direction} (${stats.trendDelta >= 0 ? '+' : ''}${stats.trendDelta.toFixed(2)} °C sur ${trend.span} jours, R² = ${trend.r2.toFixed(2)}, n = ${trend.n} valeurs). Une tendance descriptive ne constitue pas une prévision.`,
+    )
+  } else {
+    sentences.push(
+      'La tendance linéaire n’est pas calculable : moins de deux températures journalières valides.',
+    )
+  }
+
+  if (stats.totalRain != null) {
+    const rainPerDay = stats.totalRain / n
+    sentences.push(
+      `Les précipitations cumulées atteignent ${stats.totalRain.toFixed(1)} mm, soit ${rainPerDay.toFixed(1)} mm par jour en moyenne sur les ${n} jours de la période.`,
+    )
+  } else {
+    sentences.push('Aucune valeur de précipitation valide n’est disponible sur la période.')
+  }
+
+  sentences.push(
+    `Ces indicateurs sont descriptifs et portent sur les données historiques Open-Meteo (réanalyse). Les prévisions affichées proviennent des modèles Open-Meteo et ne sont pas calculées par Météo Orpin.`,
+  )
+
+  return sentences.join('\n\n')
 }

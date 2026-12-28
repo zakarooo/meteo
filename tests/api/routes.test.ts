@@ -4,6 +4,7 @@ import { GET as healthGET } from "@/app/api/route";
 import { GET as forecastGET } from "@/app/api/weather/forecast/route";
 import { GET as historicalGET } from "@/app/api/weather/historical/route";
 import { GET as geocodingGET } from "@/app/api/weather/geocoding/route";
+import { forecastPayload, historicalPayload } from "./fixtures";
 
 let ipCounter = 0;
 /** Chaque requête utilise une IP distincte pour ne pas partager le bucket du rate limiter. */
@@ -59,7 +60,7 @@ describe("GET /api/weather/forecast", () => {
   });
 
   it("200 : appelle Open-Meteo avec une URL encodée, un cache et renvoie Cache-Control", async () => {
-    fetchMock.mockResolvedValue(jsonResponse({ latitude: 48.85, current: { temperature_2m: 9 } }));
+    fetchMock.mockResolvedValue(jsonResponse(forecastPayload()));
     const res = await forecastGET(req("/api/weather/forecast?latitude=48.85&longitude=2.35"));
 
     expect(res.status).toBe(200);
@@ -97,10 +98,29 @@ describe("GET /api/weather/forecast", () => {
     expect(res.status).toBe(504);
   });
 
-  it("502 si le réseau échoue", async () => {
+  it("502 si le réseau échoue après la nouvelle tentative", async () => {
     fetchMock.mockRejectedValue(new TypeError("fetch failed"));
     const res = await forecastGET(req("/api/weather/forecast?latitude=48.85&longitude=2.35"));
     expect(res.status).toBe(502);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("réessaie une fois après une erreur réseau passagère", async () => {
+    fetchMock
+      .mockRejectedValueOnce(new TypeError("fetch failed"))
+      .mockResolvedValueOnce(jsonResponse(forecastPayload()));
+    const res = await forecastGET(req("/api/weather/forecast?latitude=48.85&longitude=2.35"));
+    expect(res.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("502 « réponse invalide » si Open-Meteo renvoie un 200 incomplet (hourly absent)", async () => {
+    const malformed = forecastPayload() as Record<string, unknown>;
+    delete malformed.hourly;
+    fetchMock.mockResolvedValue(jsonResponse(malformed));
+    const res = await forecastGET(req("/api/weather/forecast?latitude=48.85&longitude=2.35"));
+    expect(res.status).toBe(502);
+    expect((await res.json()).error).toBe("Réponse du service météo invalide");
   });
 });
 
@@ -123,7 +143,7 @@ describe("GET /api/weather/historical", () => {
   });
 
   it("200 : appelle l'archive avec les bons paramètres et un cache d'une heure", async () => {
-    fetchMock.mockResolvedValue(jsonResponse({ daily: { time: ["2025-01-01"] } }));
+    fetchMock.mockResolvedValue(jsonResponse(historicalPayload()));
     const res = await historicalGET(req(`${base}&start_date=2025-01-01&end_date=2025-01-05`));
 
     expect(res.status).toBe(200);
@@ -172,6 +192,12 @@ describe("GET /api/weather/geocoding", () => {
 
   it("502 si l'upstream est en erreur", async () => {
     fetchMock.mockResolvedValue(jsonResponse({ error: true, reason: "down" }));
+    const res = await geocodingGET(req("/api/weather/geocoding?name=Paris"));
+    expect(res.status).toBe(502);
+  });
+
+  it("502 si le résultat de géocodage est incomplet (latitude manquante)", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ results: [{ name: "Paris" }] }));
     const res = await geocodingGET(req("/api/weather/geocoding?name=Paris"));
     expect(res.status).toBe(502);
   });

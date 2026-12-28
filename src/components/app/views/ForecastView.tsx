@@ -24,7 +24,13 @@ interface HourlyRow {
   humidity: number | null
 }
 
-export function ForecastView({ data }: { data: WeatherData }) {
+export function ForecastView({
+  data,
+  onOpenModels,
+}: {
+  data: WeatherData
+  onOpenModels?: () => void
+}) {
   const daily = data.forecast?.daily
   const hourly = data.forecast?.hourly
   const current = data.forecast?.current
@@ -83,8 +89,21 @@ export function ForecastView({ data }: { data: WeatherData }) {
     <div>
       <ViewHeader
         title="Prévisions"
-        description="Prévisions fournies telles quelles par l'API Open-Meteo (horizon 10 jours). L'application ne calcule aucune probabilité ni bande d'incertitude : les valeurs sont reproduites sans transformation."
-        meta={<Tag tone="violet">Source : Open-Meteo · horizon {daily.time.length} jours</Tag>}
+        description="Prévisions issues de la sélection automatique best_match d'Open-Meteo (combinaison DWD ICON, NOAA GFS, ECMWF IFS et modèles régionaux), reproduites telles quelles sur 10 jours. L'application ne calcule aucune probabilité ni bande d'incertitude."
+        meta={
+          <>
+            <Tag tone="violet">Source : Open-Meteo · best_match · {daily.time.length} jours</Tag>
+            {onOpenModels ? (
+              <button
+                type="button"
+                onClick={onOpenModels}
+                className="inline-flex h-7 items-center rounded-md border border-border px-2.5 text-[11px] font-medium text-cyan-300 transition-colors hover:bg-accent/60 hover:text-cyan-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                Comparer les modèles
+              </button>
+            ) : null}
+          </>
+        }
       />
 
       <div className="mb-4 grid gap-3 md:grid-cols-3">
@@ -132,7 +151,7 @@ export function ForecastView({ data }: { data: WeatherData }) {
             {formatWallDate(daily.time[daily.time.length - 1], { day: "2-digit", month: "long" })}
           </p>
           <p className="mt-1 text-[11px] text-muted-foreground">
-            Open-Meteo Forecast · {daily.time.length} jours · {hourlyRows.length} premières heures détaillées
+            Open-Meteo Forecast · best_match · {daily.time.length} jours · {hourlyRows.length} premières heures détaillées
           </p>
         </div>
       </div>

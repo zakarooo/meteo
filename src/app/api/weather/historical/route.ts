@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { historicalQuerySchema, zodErrorMessage } from '@/lib/schemas'
 import { rateLimit } from '@/lib/rateLimit'
 import { fetchOpenMeteo, jsonWithCache } from '@/lib/upstream'
+import { historicalPayloadSchema, parseWithSchema } from '@/lib/providers/open-meteo'
 
 const CACHE_SECONDS = 3600
 
@@ -41,7 +42,9 @@ export async function GET(request: NextRequest) {
   )
   url.searchParams.set('timezone', 'auto')
 
-  const upstream = await fetchOpenMeteo(url, CACHE_SECONDS)
+  const upstream = await fetchOpenMeteo(url, CACHE_SECONDS, (payload) =>
+    parseWithSchema(historicalPayloadSchema, payload),
+  )
   if (!upstream.ok) return upstream.response
   return jsonWithCache(upstream.data, CACHE_SECONDS)
 }

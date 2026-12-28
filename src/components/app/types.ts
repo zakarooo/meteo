@@ -3,6 +3,7 @@ import {
   CloudSun,
   FileText,
   History,
+  Layers,
   LayoutDashboard,
   LineChart,
   Map as MapIcon,
@@ -15,6 +16,7 @@ export type ViewKey =
   | "overview"
   | "analysis"
   | "forecast"
+  | "models"
   | "history"
   | "map"
   | "anomalies"
@@ -32,6 +34,7 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "overview", label: "Vue d'ensemble", shortLabel: "Vue d'ensemble", icon: LayoutDashboard },
   { key: "analysis", label: "Analyse météorologique", shortLabel: "Analyse", icon: LineChart },
   { key: "forecast", label: "Prévisions", shortLabel: "Prévisions", icon: CloudSun },
+  { key: "models", label: "Modèles & évaluation", shortLabel: "Modèles", icon: Layers },
   { key: "history", label: "Historique climatique", shortLabel: "Historique", icon: History },
   { key: "map", label: "Cartographie", shortLabel: "Cartographie", icon: MapIcon },
   { key: "anomalies", label: "Anomalies", shortLabel: "Anomalies", icon: AlertTriangle },
