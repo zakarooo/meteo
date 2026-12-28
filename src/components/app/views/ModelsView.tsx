@@ -1,8 +1,9 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { AlertCircle, Loader2, RefreshCw } from "lucide-react"
+import { AlertCircle, Download, Loader2, RefreshCw } from "lucide-react"
 import { ModelsChart, type ModelChartRow } from "@/components/app/charts/ModelsChart"
+import { EnsembleChart } from "@/components/app/charts/EnsembleChart"
 import { Panel, PanelHeader, Tag, ViewHeader } from "@/components/app/ui"
 import {
   MULTI_MODEL_FORECAST_DAYS,
@@ -17,6 +18,7 @@ import {
   type CompareVariable,
 } from "@/lib/providers/compare"
 import type {
+  EnsembleResponse,
   ModelsResponse,
   VerificationMetricRow,
   VerificationResponse,
@@ -126,6 +128,29 @@ function LoadingBlock({ label }: { label: string }) {
   )
 }
 
+function csvCell(value: unknown): string {
+  const text = String(value ?? "")
+  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+}
+
+function downloadCsv(filename: string, content: string) {
+  const blob = new Blob([content], { type: "text/csv;charset=utf-8" })
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement("a")
+  anchor.href = url
+  anchor.download = filename
+  document.body.appendChild(anchor)
+  anchor.click()
+  anchor.remove()
+  URL.revokeObjectURL(url)
+}
+
+const METRIC_UNITS: Record<VerificationVariable, { label: string; unit: string }> = {
+  temperature_2m: { label: "Température", unit: "°C" },
+  precipitation: { label: "Précipitations", unit: "mm" },
+  wind_speed_10m: { label: "Vent", unit: "km/h" },
+}
+
 const VERIFICATION_TABS: Array<{ value: VerificationVariable; label: string; unit: string; decimals: number }> = [
   { value: "temperature_2m", label: "Température", unit: "°C", decimals: 2 },
   { value: "precipitation", label: "Précipitations", unit: "mm", decimals: 2 },
@@ -145,6 +170,7 @@ export function ModelsView({ data }: { data: WeatherData }) {
   const [refreshKey, setRefreshKey] = useState(0)
   const [modelsState, setModelsState] = useState<ResourceState<ModelsResponse> | null>(null)
   const [verificationState, setVerificationState] = useState<ResourceState<VerificationResponse> | null>(null)
+  const [ensembleState, setEnsembleState] = useState<ResourceState<EnsembleResponse> | null>(null)
 
   const requestKey = `${data.latitude.toFixed(4)},${data.longitude.toFixed(4)},${refreshKey}`
 
@@ -210,11 +236,46 @@ export function ModelsView({ data }: { data: WeatherData }) {
       }
     })()
 
+    void (async () => {
+      const ensembleQuery = new URLSearchParams({ latitude, longitude })
+      try {
+        const response = await fetch(`/api/weather/ensemble?${ensembleQuery.toString()}`, {
+          signal: controller.signal,
+        })
+        const json = (await response.json().catch(() => null)) as
+          | (EnsembleResponse & { error?: string })
+          | null
+        if (!response.ok || !json || typeof json.error === "string") {
+          throw new Error(json?.error ?? `Erreur ${response.status}`)
+        }
+        if (!controller.signal.aborted) {
+          setEnsembleState({ key, status: "success", data: json, error: null })
+        }
+      } catch (err) {
+        if (controller.signal.aborted) return
+        setEnsembleState((prev) => ({
+          key,
+          status: "error",
+          data: prev?.key === key ? prev.data : null,
+          error: err instanceof Error ? err.message : "Dispersion d'ensemble indisponible.",
+        }))
+      }
+    })()
+
     return () => controller.abort()
   }, [data.latitude, data.longitude, refreshKey])
 
   const modelsLoading = modelsState?.key !== requestKey
   const verificationLoading = verificationState?.key !== requestKey
+  const ensembleLoading = ensembleState?.key !== requestKey
+  const ensembleData =
+    ensembleState?.key === requestKey && ensembleState.status === "success"
+      ? ensembleState.data
+      : null
+  const ensembleError =
+    ensembleState?.key === requestKey && ensembleState.status === "error"
+      ? ensembleState.error
+      : null
   const modelsData = modelsState?.key === requestKey && modelsState.status === "success" ? modelsState.data : null
   const modelsError = modelsState?.key === requestKey && modelsState.status === "error" ? modelsState.error : null
   const verificationData =
@@ -265,6 +326,53 @@ export function ModelsView({ data }: { data: WeatherData }) {
 
   const activeVerificationMeta =
     VERIFICATION_TABS.find((tab) => tab.value === verificationVariable) ?? VERIFICATION_TABS[0]
+
+  const exportMetricsCsv = () => {
+    if (!verificationData) return
+    const header = [
+      "modele",
+      "fournisseur",
+      "echeance_jours",
+      "variable",
+      "unite",
+      "n",
+      "biais",
+      "mae",
+      "rmse",
+      "periode_debut",
+      "periode_fin",
+      "reference",
+    ]
+    const lines = [header.join(",")]
+    for (const model of verificationData.models) {
+      const info = getModelInfo(model.modelId)
+      for (const metric of model.metrics) {
+        const variableInfo = METRIC_UNITS[metric.variable]
+        lines.push(
+          [
+            model.modelId,
+            info?.provider ?? "",
+            metric.leadDay,
+            variableInfo.label,
+            variableInfo.unit,
+            metric.n,
+            metric.bias,
+            metric.mae,
+            metric.rmse,
+            verificationData.period?.start ?? "",
+            verificationData.period?.end ?? "",
+            verificationData.reference.id,
+          ]
+            .map(csvCell)
+            .join(","),
+        )
+      }
+    }
+    downloadCsv(
+      `metriques_previsions_${verificationData.period?.start ?? "debut"}_${verificationData.period?.end ?? "fin"}.csv`,
+      lines.join("\n"),
+    )
+  }
 
   return (
     <div>
@@ -407,6 +515,42 @@ export function ModelsView({ data }: { data: WeatherData }) {
 
       <Panel className="mb-4">
         <PanelHeader
+          title="Dispersion d'ensemble — membres ECMWF IFS (Open-Meteo)"
+          subtitle="Température à 2 m · 4 jours · bande p10–p90 et médiane p50 calculées à partir des membres fournis par Open-Meteo (quantiles empiriques ; ce n'est pas une probabilité calibrée ni un modèle Météo Orpin)."
+        />
+        <div className="px-4 py-3">
+          {ensembleError ? (
+            <ErrorBlock label="Dispersion d'ensemble indisponible." message={ensembleError} onRetry={refresh} />
+          ) : null}
+          {ensembleLoading && !ensembleData ? (
+            <LoadingBlock label="Chargement des membres d'ensemble (ECMWF IFS / Open-Meteo)…" />
+          ) : null}
+          {ensembleData ? (
+            <>
+              <div className="mb-3 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                <Tag tone="ok">{ensembleData.model.members} membres</Tag>
+                <span>
+                  Modèle : {ensembleData.model.label} ({ensembleData.model.id})
+                </span>
+                <span>· Récupéré le {formatRetrievedAt(ensembleData.retrievedAt)}</span>
+                {ensembleData.timezone ? <span>· Fuseau : {ensembleData.timezone}</span> : null}
+              </div>
+              <EnsembleChart rows={ensembleData.rows} />
+              <ul className="mt-3 space-y-1 text-[11px] leading-relaxed text-muted-foreground">
+                {ensembleData.notes.map((note) => (
+                  <li key={note} className="flex gap-2">
+                    <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-amber-400" aria-hidden="true" />
+                    {note}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+        </div>
+      </Panel>
+
+      <Panel className="mb-4">
+        <PanelHeader
           title="Modèles comparés"
           subtitle="Métadonnées déclarées par Open-Meteo (documentation du 28/12/2026). Résolution et horizon varient selon le modèle et la zone."
         />
@@ -465,12 +609,23 @@ export function ModelsView({ data }: { data: WeatherData }) {
           title="Évaluation des prévisions passées — 7 derniers jours"
           subtitle="Previous Runs API d'Open-Meteo (valeurs prédites à J+1, J+2 et J+3) comparées à la réanalyse ERA5 de l'archive. La référence est une réanalyse, pas une observation de station."
           right={
-            <SegmentedTabs
-              options={VERIFICATION_TABS.map((tab) => ({ value: tab.value, label: tab.label }))}
-              value={verificationVariable}
-              onChange={setVerificationVariable}
-              ariaLabel="Variable évaluée"
-            />
+            <>
+              <SegmentedTabs
+                options={VERIFICATION_TABS.map((tab) => ({ value: tab.value, label: tab.label }))}
+                value={verificationVariable}
+                onChange={setVerificationVariable}
+                ariaLabel="Variable évaluée"
+              />
+              <button
+                type="button"
+                onClick={exportMetricsCsv}
+                disabled={!verificationData}
+                className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Download className="size-3" aria-hidden="true" />
+                CSV
+              </button>
+            </>
           }
         />
         <div className="px-4 py-3">

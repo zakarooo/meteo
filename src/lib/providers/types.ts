@@ -75,6 +75,93 @@ export interface ModelVerification {
   metrics: VerificationMetricRow[]
 }
 
+/* ----------------------------- Qualité de l'air ----------------------------- */
+
+export interface AirQualityCurrent {
+  time: string | null
+  /** Indice européen (EAQI), 0–20 bon … > 100 extrêmement mauvais */
+  european_aqi: number | null
+  /** Indice américain (US AQI), 0–50 good … 300–500 hazardous */
+  us_aqi: number | null
+  /** µg/m³ */
+  pm10: number | null
+  pm2_5: number | null
+  carbon_monoxide: number | null
+  nitrogen_dioxide: number | null
+  sulphur_dioxide: number | null
+  ozone: number | null
+}
+
+export interface AirQualityHourly {
+  time: string[]
+  european_aqi: NullableSeries
+  us_aqi: NullableSeries
+  pm2_5: NullableSeries
+  pm10: NullableSeries
+}
+
+/** Réponse de `GET /api/weather/air-quality`. */
+export interface AirQualityResponse {
+  provider: { id: string; name: string; docsUrl: string; licence: string; attribution: string }
+  retrievedAt: string
+  timezone: string | null
+  units: { aqi: string; pollutants: string }
+  current: AirQualityCurrent | null
+  hourly: AirQualityHourly
+  forecastDays: number
+  notes: string[]
+}
+
+/* --------------------------- Ensemble (membres) ----------------------------- */
+
+export interface EnsembleRow {
+  time: string
+  /** Quantiles empiriques (interpolation linéaire) des membres du fournisseur */
+  p10: number | null
+  p50: number | null
+  p90: number | null
+  /** Nombre de membres valides à cet horodatage */
+  count: number
+}
+
+/** Réponse de `GET /api/weather/ensemble`. */
+export interface EnsembleResponse {
+  provider: { id: string; name: string; docsUrl: string; licence: string; attribution: string }
+  retrievedAt: string
+  timezone: string | null
+  model: { id: string; label: string; members: number }
+  forecastDays: number
+  rows: EnsembleRow[]
+  notes: string[]
+}
+
+/* ---------------------- Alertes officielles (NWS, US) ----------------------- */
+
+export interface NormalizedAlert {
+  id: string
+  event: string
+  severity: string
+  urgency: string
+  certainty: string
+  headline: string
+  area: string
+  onset: string | null
+  ends: string | null
+  sender: string
+  description: string
+  instruction: string
+}
+
+/** Réponse de `GET /api/weather/alerts`. */
+export interface AlertsResponse {
+  provider: { id: string; name: string; docsUrl: string; coverageNote: string }
+  retrievedAt: string
+  available: boolean
+  reason: string | null
+  alerts: NormalizedAlert[]
+  notes: string[]
+}
+
 /** Réponse de `GET /api/weather/verification`. */
 export interface VerificationResponse {
   reference: {

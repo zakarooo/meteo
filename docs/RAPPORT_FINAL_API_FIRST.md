@@ -187,18 +187,24 @@ vérification d'observations de station.
 
 ## 9. Fonctionnalités restant à développer (P3)
 
+> Mise à jour 29/12/2026 : les points 3 (ensemble ECMWF IFS), 4 (qualité de
+> l'air CAMS) et les alertes officielles NWS (États-Unis) ont été livrés sur
+> la branche `feat/p3-air-ensemble-alerts` — voir `RAPPORT_P3_2026-12-28.md`.
+> Les points ci-dessous restent ouverts pour le reste.
+
 1. **Observations réelles de stations** (Meteostat via RapidAPI 500 req/mois,
    ou NWS États-Unis 7 jours) pour compléter la vérification ERA5 — nécessite
    une clé ou une couverture partielle et un traitement par lots.
-2. **Alertes météorologiques officielles** (Meteoalarm pour l'Europe — non
-   audité ; NWS `api.weather.gov/alerts` pour les États-Unis) avec distinction
-   claire avec les écarts σ.
+2. **Alertes météorologiques officielles** — NWS États-Unis livré en P3 ;
+   Meteoalarm pour l'Europe reste à auditer (endpoint testé le 28/12/2026 :
+   HTTP 404).
 3. **Prévisions d'ensemble** (Open-Meteo Ensemble API) pour une dispersion
    multi-membres — à auditer (offre commerciale).
 4. **Qualité de l'air** (Open-Meteo Air Quality API / CAMS, OpenAQ) — fiche
    d'évaluation disponible dans le skill `public-api-discovery`.
-5. **Historique multi-modèles** (comparer les modèles sur plusieurs jours),
-   graphiques journaliers multi-modèles, export CSV des métriques.
+5. **Historique multi-modèles** (comparer les modèles sur plusieurs jours) et
+   graphiques journaliers multi-modèles (l'export CSV des métriques est livré
+   en P3).
 6. **Normalisation saisonnière des écarts** (normales de saison via l'archive
    ou l'API Climate) et désaisonnalisation des tendances — non promis ici.
 7. **Observabilité** : métriques de cache/upstream, alerte de dépassement de

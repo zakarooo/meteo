@@ -8,6 +8,7 @@ import {
   LineChart,
   Map as MapIcon,
   Settings,
+  Wind,
   type LucideIcon,
 } from "lucide-react"
 import type { HistoricalData, TimeRange } from "@/lib/weather"
@@ -17,6 +18,7 @@ export type ViewKey =
   | "analysis"
   | "forecast"
   | "models"
+  | "air"
   | "history"
   | "map"
   | "anomalies"
@@ -35,6 +37,7 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "analysis", label: "Analyse météorologique", shortLabel: "Analyse", icon: LineChart },
   { key: "forecast", label: "Prévisions", shortLabel: "Prévisions", icon: CloudSun },
   { key: "models", label: "Modèles & évaluation", shortLabel: "Modèles", icon: Layers },
+  { key: "air", label: "Qualité de l'air", shortLabel: "Air", icon: Wind },
   { key: "history", label: "Historique climatique", shortLabel: "Historique", icon: History },
   { key: "map", label: "Cartographie", shortLabel: "Cartographie", icon: MapIcon },
   { key: "anomalies", label: "Anomalies", shortLabel: "Anomalies", icon: AlertTriangle },

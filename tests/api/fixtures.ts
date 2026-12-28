@@ -147,6 +147,97 @@ export function previousRunsPayload(modelIds: string[], pastDays = 7) {
   }
 }
 
+/** Réponse Open-Meteo Air Quality API (CAMS) : indices + polluants. */
+export function airQualityPayload() {
+  return {
+    latitude: 48.85,
+    longitude: 2.35,
+    timezone: "Europe/Paris",
+    utc_offset_seconds: 3600,
+    current: {
+      time: "2026-12-27T12:00",
+      interval: 3600,
+      european_aqi: 52,
+      us_aqi: 41,
+      pm10: 18.2,
+      pm2_5: 12.7,
+      carbon_monoxide: 272,
+      nitrogen_dioxide: 46.4,
+      sulphur_dioxide: 4,
+      ozone: 14,
+    },
+    hourly: {
+      time: ["2026-12-27T00:00", "2026-12-27T01:00"],
+      european_aqi: [40, 52],
+      us_aqi: [30, 41],
+      pm2_5: [10.5, 12.7],
+      pm10: [15.2, 18.2],
+    },
+  }
+}
+
+/** Réponse Open-Meteo Ensemble API : `memberCount` membres + un contrôle. */
+export function ensemblePayload(memberCount = 6, hours = 4) {
+  const time = hoursFrom("2026-12-29", hours)
+  const hourly: Record<string, unknown> = {
+    time,
+    temperature_2m: time.map(() => 10),
+  }
+  for (let m = 1; m <= memberCount; m++) {
+    hourly[`temperature_2m_member${String(m).padStart(2, "0")}`] = time.map((_, i) => 8 + m + i * 0.1)
+  }
+  return {
+    latitude: 48.85,
+    longitude: 2.35,
+    timezone: "Europe/Paris",
+    utc_offset_seconds: 3600,
+    hourly,
+  }
+}
+
+/** Réponse NWS `alerts/active` (GeoJSON) : une alerte mineure et une sévère, non triées. */
+export function nwsAlertsPayload() {
+  return {
+    type: "FeatureCollection",
+    features: [
+      {
+        id: "urn:oid:minor",
+        properties: {
+          id: "urn:oid:minor",
+          event: "Wind Advisory",
+          severity: "Minor",
+          urgency: "Expected",
+          certainty: "Likely",
+          headline: "Wind Advisory for New York",
+          areaDesc: "New York",
+          onset: "2026-12-28T18:00:00-05:00",
+          ends: "2026-12-29T06:00:00-05:00",
+          senderName: "NWS New York NY",
+          description: "Ligne 1\nLigne 2",
+          instruction: "Secure outdoor objects.",
+        },
+      },
+      {
+        id: "urn:oid:severe",
+        properties: {
+          id: "urn:oid:severe",
+          event: "Flood Watch",
+          severity: "Severe",
+          urgency: "Future",
+          certainty: "Possible",
+          headline: null,
+          areaDesc: "Hudson",
+          effective: "2026-12-28T10:00:00-05:00",
+          expires: "2026-12-29T12:00:00-05:00",
+          senderName: "NWS New York NY",
+          description: "Flooding possible.",
+          instruction: null,
+        },
+      },
+    ],
+  }
+}
+
 /** Réponse archive pour la période de vérification (heures locales, 7 jours = 168 h). */
 export function archiveVerificationPayload(startDate: string, hours = 168) {
   const time = hoursFrom(startDate, hours)
