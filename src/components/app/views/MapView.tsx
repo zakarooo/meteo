@@ -24,7 +24,7 @@ export function MapView({ data }: { data: WeatherData }) {
     <div>
       <ViewHeader
         title="Cartographie"
-        description="Position de la localisation analysée, coordonnées et conditions courantes. La carte utilise un fond sombre CARTO / OpenStreetMap ; la molette et les contrôles permettent le zoom et le déplacement."
+        description="Position de la localisation analysée, coordonnées et conditions courantes. La carte utilise un fond sombre Esri Dark Gray Canvas (données OpenStreetMap) ; la molette et les contrôles permettent le zoom et le déplacement."
         meta={<Tag tone="info">Localisation unique</Tag>}
       />
 
@@ -32,7 +32,7 @@ export function MapView({ data }: { data: WeatherData }) {
         <Panel className="overflow-hidden">
           <PanelHeader
             title={`Carte — ${data.city}`}
-            subtitle="Projection Web Mercator · fond de carte tuilé CARTO (données OpenStreetMap)"
+            subtitle="Projection Web Mercator · fond de carte tuilé Esri Dark Gray Canvas (base + libellés, données OpenStreetMap)"
           />
           <div className="p-3">
             <LocationMap

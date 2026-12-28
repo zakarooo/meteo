@@ -1,6 +1,7 @@
 "use client"
 
 import { MapContainer, TileLayer, CircleMarker, Popup, Tooltip } from "react-leaflet"
+import { MAP_TILE_ATTRIBUTION, MAP_TILE_URLS } from "@/lib/mapTiles"
 import "leaflet/dist/leaflet.css"
 
 export function LocationMap({
@@ -28,8 +29,14 @@ export function LocationMap({
         style={{ height: "100%", width: "100%", background: "#0b1220" }}
       >
         <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
-          url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+          attribution={MAP_TILE_ATTRIBUTION}
+          url={MAP_TILE_URLS.base}
+          maxZoom={16}
+        />
+        <TileLayer
+          url={MAP_TILE_URLS.labels}
+          maxZoom={16}
+          opacity={0.9}
         />
         <CircleMarker
           center={[latitude, longitude]}

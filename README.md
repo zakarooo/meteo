@@ -16,7 +16,7 @@ Les données proviennent de l'API publique **Open-Meteo** (sans clé) : l'applic
 - **Modèles & évaluation** : comparaison de 4 modèles Open-Meteo (ECMWF IFS, DWD ICON, NOAA GFS, Météo-France ARPEGE/AROME) sur 4 jours — température, précipitations, vent — avec divergence inter-modèles par jour (min, max, écart), métadonnées (résolution, horizon, mise à jour) et valeurs manquantes signalées. Évaluation des prévisions passées (Previous Runs API : J+1, J+2, J+3) contre la réanalyse ERA5 : n, biais, MAE, RMSE par modèle et par échéance — référence explicitement présentée comme une réanalyse, pas une observation de station — avec export CSV des métriques. **Dispersion d'ensemble** : 50 membres ECMWF IFS fournis par l'Open-Meteo Ensemble API, bande p10–p90 et médiane p50 (quantiles empiriques, ni probabilité calibrée ni modèle Météo Orpin ; aucun quantile publié sous 5 membres valides).
 - **Qualité de l'air** : indices EAQI (européen) et US AQI, PM2.5, PM10, ozone, NO₂, SO₂, CO fournis tels quels par l'API Open-Meteo Air Quality (CAMS Europe / global) ; conditions actuelles, prévision horaire EAQI et particules sur 4 jours, tableau horaire, source, licence et limites (données indicatives, sans valeur réglementaire ni avis médical).
 - **Historique climatique** : agrégation mensuelle (moyenne, min, max, cumul de pluie, humidité, vent max), graphiques et tableau, signalement des mois partiels.
-- **Cartographie** : carte sombre CARTO / OpenStreetMap avec zoom et déplacement, coordonnées, fuseau, élévation, contexte météorologique.
+- **Cartographie** : carte sombre Leaflet (projection Web Mercator) sur fond tuilé Esri World Dark Gray Canvas — base + libellés, données OpenStreetMap — avec zoom et déplacement, coordonnées, fuseau, élévation, contexte météorologique. Les tuiles CARTO historiques ne sont plus utilisées : elles affichent désormais le filigrane « API KEY REQUIRED » sans clé.
 - **Anomalies & qualité** : encart « Alertes météorologiques officielles — NWS (NOAA) » (États-Unis uniquement : alertes actives reproduites telles quelles, ou mention explicite « Hors couverture » hors États-Unis ; distinct des écarts σ), tableau des écarts (variable, valeur observée, moyenne, seuil k·σ, écart, priorité, type), méthode et limites explicités, avertissement « anomalie statistique ≠ alerte officielle », contrôle de complétude des séries.
 - **Rapports** : méthodologie réellement appliquée, ce que l'application ne fait pas, données utilisées, export du rapport HTML et export CSV des données journalières.
 - **Paramètres** : préférences d'affichage (plage par défaut, prévision/tendance/moyenne mobile, tableaux dépliés), gestion des données locales, source.
@@ -66,7 +66,7 @@ src/
 │  │  ├─ ui.tsx                   primitives (Panel, Tag, KeyValue, ViewHeader…)
 │  │  ├─ charts/                  SeriesChart, ForecastCharts, ModelsChart, EnsembleChart, AirQualityChart
 │  │  └─ views/                   Overview, Analysis, Forecast, Models, AirQuality, History, Map, Anomalies, Reports, Settings
-│  └─ weather/LocationMap.tsx     carte Leaflet (fond sombre CARTO)
+│  └─ weather/LocationMap.tsx     carte Leaflet (fond sombre Esri Dark Gray, tuiles configurées dans lib/mapTiles.ts)
 ├─ hooks/
 │  ├─ useWeatherAnalysis.ts       validation client, états, annulation logique, lastUpdated, provenance
 │  └─ use-mobile.ts
@@ -118,7 +118,7 @@ La vérification appelle la Previous Runs API (valeurs `*_previous_day{1,2,3}`) 
 
 - `npm run typecheck` (`tsc --noEmit`) : 0 erreur ; erreurs TypeScript bloquantes au build
 - `npm run lint` (ESLint 9 + config Next 16) : 0 erreur, 0 warning
-- `npm test` (Vitest) : 123 tests (11 fichiers) — logique météo, analyse, séries, dates/fuseaux, rapport HTML, schémas zod, rate limit, connecteurs et normalisation multi-modèles, métriques d'évaluation (MAE/RMSE/biais), qualité de l'air (barème EAQI), ensemble (quantiles, seuil minimal), alertes NWS (tri, hors couverture), routes API (dont `/models`, `/verification`, `/air-quality`, `/ensemble`, `/alerts`, réponses invalides, nouvelle tentative, borne UTC de l'archive historique)
+- `npm test` (Vitest) : 124 tests (12 fichiers) — logique météo, analyse, séries, dates/fuseaux, rapport HTML, schémas zod, rate limit, connecteurs et normalisation multi-modèles, métriques d'évaluation (MAE/RMSE/biais), qualité de l'air (barème EAQI), ensemble (quantiles, seuil minimal), alertes NWS (tri, hors couverture), fond de carte (tuiles Esri Dark Gray), routes API (dont `/models`, `/verification`, `/air-quality`, `/ensemble`, `/alerts`, réponses invalides, nouvelle tentative, borne UTC de l'archive historique)
 - `npm run build` : OK ; `npm audit` : 0 vulnérabilité
 - CI GitHub Actions (`.github/workflows/ci.yml`) : install → typecheck → lint → test → build sur `push` / `pull_request`
 
@@ -134,6 +134,7 @@ La vérification appelle la Previous Runs API (valeurs `*_previous_day{1,2,3}`) 
 - Offre Open-Meteo gratuite : usage non commercial, quotas 600/min · 5 000/h · 10 000/j ; l'usage commercial nécessite un plan payant. Données CC BY 4.0 (attribution Open-Meteo et fournisseurs de modèles).
 - Le rate limiting est en mémoire : pour une garantie distribuée, brancher Upstash Redis ou Vercel Firewall.
 - Préférences et analyses récentes restent dans le `localStorage` du navigateur ; pas de comptes ni de synchronisation.
+- Fond de carte : tuiles publiques Esri World Dark Gray Canvas sans clé (attribution Esri, HERE, Garmin, OpenStreetMap) ; les conditions d'utilisation Esri pour un usage à fort trafic n'ont pas été auditées — à vérifier avant un usage commercial.
 - Les scores Lighthouse ne sont pas encore documentés dans le dépôt.
 
 ## Documentation
