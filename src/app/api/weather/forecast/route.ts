@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { forecastQuerySchema, zodErrorMessage } from '@/lib/schemas'
 import { rateLimit } from '@/lib/rateLimit'
 import { fetchOpenMeteo, jsonWithCache } from '@/lib/upstream'
+import { forecastPayloadSchema, parseWithSchema } from '@/lib/providers/open-meteo'
 
 const CACHE_SECONDS = 600
 
@@ -42,7 +43,10 @@ export async function GET(request: NextRequest) {
   url.searchParams.set('timezone', 'auto')
   url.searchParams.set('forecast_days', '10')
 
-  const upstream = await fetchOpenMeteo(url, CACHE_SECONDS)
+  // Validation de la réponse (Zod) : une réponse 200 incomplète devient un 502 explicite.
+  const upstream = await fetchOpenMeteo(url, CACHE_SECONDS, (payload) =>
+    parseWithSchema(forecastPayloadSchema, payload),
+  )
   if (!upstream.ok) return upstream.response
   return jsonWithCache(upstream.data, CACHE_SECONDS)
 }

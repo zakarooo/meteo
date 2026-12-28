@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { geocodingQuerySchema, zodErrorMessage } from '@/lib/schemas'
 import { rateLimit } from '@/lib/rateLimit'
 import { fetchOpenMeteo, jsonWithCache } from '@/lib/upstream'
+import { geocodingResultSchema, parseWithSchema } from '@/lib/providers/open-meteo'
 
 const CACHE_SECONDS = 86400
 
@@ -35,5 +36,13 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Ville introuvable' }, { status: 404 })
   }
 
-  return jsonWithCache(results[0], CACHE_SECONDS)
+  const first = parseWithSchema(geocodingResultSchema, results[0])
+  if (!first) {
+    return NextResponse.json(
+      { error: 'Réponse du service de géocodage invalide' },
+      { status: 502 },
+    )
+  }
+
+  return jsonWithCache(first, CACHE_SECONDS)
 }
