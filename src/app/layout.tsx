@@ -16,6 +16,11 @@ const geistMono = Geist_Mono({
 
 const DEFAULT_TITLE = "Météo Orpin — Analyse Météorologique";
 
+// Tracker first-party Zak Digital HQ — chargé uniquement si l'URL du cockpit est configurée.
+// En local : NEXT_PUBLIC_ZDZHQ_URL=http://localhost:3000 ; en production : URL HTTPS publique du cockpit.
+const ZDHQ_URL = process.env.NEXT_PUBLIC_ZDZHQ_URL?.replace(/\/$/, "");
+const ZDHQ_TRACKER_KEY = "zdh_ee82c980ebe5d477e76a7124";
+
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
@@ -70,6 +75,7 @@ export default function RootLayout({
   return (
     <html lang="fr" className="dark" suppressHydrationWarning>
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
+        {ZDHQ_URL ? <script defer src={`${ZDHQ_URL}/tracker.js`} data-site={ZDHQ_TRACKER_KEY} /> : null}
         {children}
         <Toaster />
       </body>
