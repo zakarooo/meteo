@@ -6,4 +6,4 @@ export const SITE_URL = (
 export const SITE_NAME = "Météo Orpin";
 
 export const SITE_DESCRIPTION =
-  "Poste d'analyse météorologique : séries historiques Open-Meteo, statistiques descriptives, prévisions à 10 jours, cartographie, anomalies statistiques et rapports exportables.";
+  "Poste d'analyse météorologique : séries historiques Open-Meteo, statistiques descriptives, prévisions à 10 jours, cartographie et rapports exportables.";

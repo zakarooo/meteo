@@ -63,9 +63,9 @@ export function ViewHeader({
   return (
     <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="text-lg font-semibold tracking-tight text-foreground">
+        <h2 className="text-lg font-semibold tracking-tight text-foreground">
           {title}
-        </h1>
+        </h2>
         {description ? (
           <p className="mt-0.5 max-w-3xl text-xs leading-relaxed text-muted-foreground">
             {description}
