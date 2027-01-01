@@ -6,6 +6,7 @@ import { AlertCircle, Loader2 } from "lucide-react"
 import { MobileNav, Sidebar } from "@/components/app/Sidebar"
 import { TopBar } from "@/components/app/TopBar"
 import { EmptyState } from "@/components/app/ui"
+import { SeoIntro } from "@/components/app/SeoIntro"
 import { AnomaliesView } from "@/components/app/views/AnomaliesView"
 import { OverviewView } from "@/components/app/views/OverviewView"
 import { ReportsView } from "@/components/app/views/ReportsView"
@@ -338,6 +339,7 @@ export default function MeteoApp() {
         <MobileNav view={view} onViewChange={setView} />
 
         <main className="min-w-0 flex-1 px-4 py-4 lg:px-6 lg:py-5">
+          <SeoIntro />
           {error && !loading ? (
             <div
               role="alert"

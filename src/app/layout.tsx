@@ -67,6 +67,33 @@ export const viewport: Viewport = {
   themeColor: "#070b14",
 };
 
+const webApplicationJsonLd = {
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  name: SITE_NAME,
+  url: SITE_URL,
+  description: SITE_DESCRIPTION,
+  applicationCategory: "WeatherApplication",
+  operatingSystem: "Web",
+  inLanguage: "fr-FR",
+  browserRequirements: "Requires JavaScript. Requires HTML5.",
+  publisher: { "@type": "Organization", name: SITE_NAME, url: SITE_URL },
+};
+
+const webSiteJsonLd = {
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  name: SITE_NAME,
+  url: SITE_URL,
+  description: SITE_DESCRIPTION,
+  inLanguage: "fr-FR",
+  publisher: { "@type": "Organization", name: SITE_NAME, url: SITE_URL },
+};
+
+function serializeJsonLd(data: unknown) {
+  return JSON.stringify(data).replace(/</g, "\\u003c");
+}
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -77,6 +104,8 @@ export default function RootLayout({
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
         {ZDHQ_URL ? <script defer src={`${ZDHQ_URL}/tracker.js`} data-site={ZDHQ_TRACKER_KEY} /> : null}
         {children}
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(webApplicationJsonLd) }} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(webSiteJsonLd) }} />
         <Toaster />
       </body>
     </html>
